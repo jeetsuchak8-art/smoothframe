@@ -36,7 +36,7 @@ final class FFmpegDecoder {
     private var fmtCtx: UnsafeMutablePointer<AVFormatContext>?
     private var videoCodecCtx: UnsafeMutablePointer<AVCodecContext>?
     private var audioCodecCtx: UnsafeMutablePointer<AVCodecContext>?
-    private var swsCtx: OpaquePointer?
+    private var swsCtx: UnsafeMutablePointer<SwsContext>?
     private var swrCtx: OpaquePointer?
 
     private var videoStreamIdx: Int32 = -1
@@ -445,7 +445,7 @@ final class FFmpegDecoder {
             swsCtx = sws_getContext(
                 Int32(srcW), Int32(srcH), fmt,
                 Int32(width), Int32(height), AV_PIX_FMT_BGRA,
-                Int32(SWS_BILINEAR), nil, nil, nil
+                Int32(SWS_BILINEAR.rawValue), nil, nil, nil
             )
         }
         guard let scaler = swsCtx else { return }
