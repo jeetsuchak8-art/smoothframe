@@ -26,8 +26,24 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install prebuilt XcodeGen
+        run: |
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o /tmp/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp
+          sudo install -m 755 /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+          sudo rm -rf /usr/local/share/xcodegen
+          sudo mkdir -p /usr/local/share
+          sudo cp -R /tmp/xcodegen/share/xcodegen /usr/local/share/xcodegen
+          rm -rf /tmp/xcodegen /tmp/xcodegen.zip
+          xcodegen --version
+
+      - name: Ensure Metal Toolchain is installed
+        run: |
+          if ! xcrun -sdk iphoneos metal --version >/dev/null 2>&1; then
+            echo "Metal Toolchain not found; downloading via xcodebuild..."
+            xcodebuild -downloadComponent MetalToolchain || (sleep 5 && xcodebuild -downloadComponent MetalToolchain)
+          fi
+          xcrun -sdk iphoneos metal --version
 
       - name: Generate Xcode project
         working-directory: ios
