@@ -109,7 +109,8 @@ export class SmoothFramePlayer {
     });
 
     this.video.addEventListener('ended', () => {
-      if (this.sourceType === 'video' && this.video.loop) return;
+      if (this.sourceType === 'video' && this.loopEnabled) return;
+      if (this.callbacks.onEnded?.()) return;
       this.isPlaying = false;
       this.callbacks.onPlayStateChange?.(false);
     });
