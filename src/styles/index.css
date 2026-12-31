@@ -662,21 +662,21 @@ input:focus-visible,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .transport-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .ctrl-btn {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 30px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -697,8 +697,8 @@ input:focus-visible,
 }
 
 .ctrl-btn-play {
-  width: 36px;
-  height: 34px;
+  width: 34px;
+  height: 32px;
   background: var(--bg-surface-elevated);
   border-color: var(--border-subtle);
   color: var(--text-primary);
@@ -713,19 +713,19 @@ input:focus-visible,
 .volume-control {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
 
 .volume-slider {
-  width: 62px;
+  width: 48px;
   height: 4px;
   accent-color: var(--accent);
   cursor: pointer;
 }
 
 .timecode {
-  margin-left: 8px;
-  font-size: 12px;
+  margin-left: 5px;
+  font-size: 11.5px;
   color: var(--text-primary);
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -733,7 +733,7 @@ input:focus-visible,
 
 .timecode-sep {
   color: var(--text-muted);
-  margin: 0 3px;
+  margin: 0 2px;
 }
 
 /* Segmented Controls */
@@ -755,12 +755,12 @@ input:focus-visible,
 
 .seg-btn {
   height: 26px;
-  padding: 0 9px;
+  padding: 0 7px;
   border: none;
   border-radius: 5px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -1373,7 +1373,10 @@ kbd {
 }
 
 .btn-backend:disabled {
-  opacity: 0.45;
+  background: var(--bg-surface-elevated);
+  color: var(--text-muted);
+  border-color: var(--border-subtle);
+  opacity: 0.72;
   cursor: not-allowed;
 }
 

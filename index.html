@@ -152,6 +152,30 @@
             </div>
           </div>
 
+          <!-- Subtitle Overlay (.srt / .vtt) -->
+          <div class="subtitle-overlay" id="subtitle-overlay" aria-live="polite" hidden>
+            <span class="subtitle-text" id="subtitle-text"></span>
+          </div>
+
+          <!-- Playlist / Queue Drawer -->
+          <div class="queue-drawer" id="queue-drawer" role="region" aria-label="Playback queue" hidden>
+            <div class="queue-header">
+              <span class="queue-title">Queue</span>
+              <div class="queue-actions">
+                <button type="button" class="btn btn-compact" id="btn-queue-add">+ Videos</button>
+                <button type="button" class="btn btn-compact" id="btn-queue-sub">+ Subs</button>
+                <button type="button" class="btn-dismiss" id="btn-queue-close" aria-label="Close queue">✕</button>
+              </div>
+            </div>
+            <div class="queue-sub-row" id="queue-sub-row" hidden>
+              <span class="mono" id="queue-sub-name">No subtitles loaded</span>
+              <button type="button" class="btn-dismiss" id="btn-clear-sub" title="Clear subtitles">✕</button>
+            </div>
+            <ul class="queue-list" id="queue-list">
+              <li class="queue-empty">Drop multiple videos to build a playlist. Auto-advances when Loop is off.</li>
+            </ul>
+          </div>
+
           <!-- WebGL Unavailable fallback -->
           <div class="webgl-fallback" id="webgl-fallback" hidden>
             <h2>WebGL2 is required</h2>
