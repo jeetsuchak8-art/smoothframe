@@ -10,7 +10,6 @@ final class DemoSceneRenderer {
     var currentTime: Double = 0
 
     private var lastFrameIndex: Int = -1
-    private var buffer: [UInt8]
     private let context: CGContext
 
     private struct Building {
@@ -26,23 +25,21 @@ final class DemoSceneRenderer {
     private let stars: [(x: CGFloat, y: CGFloat, r: CGFloat, a: CGFloat)]
 
     init() {
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let w = width
+        let h = height
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
-        guard let ctx = bytes.withUnsafeMutableBytes({ raw in
-            CGContext(
-                data: raw.baseAddress,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: width * 4,
-                space: colorSpace,
-                bitmapInfo: bitmapInfo
-            )
-        }) else {
+        guard let ctx = CGContext(
+            data: nil,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: w * 4,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ), ctx.data != nil else {
             fatalError("Failed to create DemoSceneRenderer CGContext")
         }
-        self.buffer = bytes
         self.context = ctx
 
         var built: [Building] = []
@@ -83,8 +80,9 @@ final class DemoSceneRenderer {
 
     func sample(force: Bool = false) -> (isNewFrame: Bool, bytes: UnsafePointer<UInt8>, bytesPerRow: Int) {
         let idx = Int(floor(currentTime * Double(sourceFps)))
+        let ptr = UnsafePointer(context.data!.assumingMemoryBound(to: UInt8.self))
         if !force && idx == lastFrameIndex {
-            return buffer.withUnsafeBufferPointer { (false, $0.baseAddress!, width * 4) }
+            return (false, ptr, context.bytesPerRow)
         }
         lastFrameIndex = idx
         let t = (Double(idx) / Double(sourceFps)).truncatingRemainder(dividingBy: duration)
@@ -102,7 +100,7 @@ final class DemoSceneRenderer {
         }
         context.restoreGState()
 
-        return buffer.withUnsafeBufferPointer { (true, $0.baseAddress!, width * 4) }
+        return (true, ptr, context.bytesPerRow)
     }
 
     private func drawHorizon(t: Double) {
