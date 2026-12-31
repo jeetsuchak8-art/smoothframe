@@ -3,373 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SmoothFrame — Zero-Install 60fps Web Video Player</title>
-  <meta name="description" content="Play local videos in 60fps or 120fps directly in your browser using WebGL2 hierarchical optical flow. Zero installation, zero uploads." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='5' fill='%23121417'/%3E%3Crect x='3' y='5' width='6' height='14' rx='1.5' stroke='%23e5a93c' stroke-width='1.8' opacity='.45'/%3E%3Crect x='9' y='5' width='6' height='14' rx='1.5' fill='%23e5a93c' fill-opacity='.25' stroke='%23e5a93c' stroke-width='1.6'/%3E%3Crect x='15' y='5' width='6' height='14' rx='1.5' stroke='%23e5a93c' stroke-width='1.8'/%3E%3C/svg%3E" />
-  <style>
-    *, *::before, *::after { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-
-    html, body {
-      margin: 0;
-      padding: 0;
-      height: 100%;
-      background: #0b0c0e;
-      color: #f1f3f5;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Helvetica, Arial, sans-serif;
-      font-size: 13px;
-      line-height: 1.45;
-      -webkit-font-smoothing: antialiased;
-      overflow: hidden;
-    }
-
-    .sf-app {
-      --bg-app: #0b0c0e;
-      --bg-stage: #060708;
-      --bg-surface: #121417;
-      --bg-elev: #191c20;
-      --bg-hover: #21252b;
-      --line: rgba(255, 255, 255, 0.08);
-      --line-strong: rgba(255, 255, 255, 0.14);
-      --fg: #f1f3f5;
-      --fg-2: #9aa2ad;
-      --fg-3: #68707b;
-      --accent: #e5a93c;
-      --accent-hover: #f0b850;
-      --accent-soft: rgba(229, 169, 60, 0.14);
-      --accent-ink: #120d04;
-      --danger: #e26d5c;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
-      --topbar-h: 50px;
-      --inspector-w: 288px;
-
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
-      height: 100dvh;
-      width: 100%;
-      background: var(--bg-app);
-      color: var(--fg);
-    }
-
-    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-    .visually-hidden {
-      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
-    }
-    button, select, input { font-family: inherit; color: inherit; }
-    button:focus-visible, select:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
-      outline: 2px solid var(--accent); outline-offset: 2px;
-    }
-
-    /* Topbar */
-    .topbar {
-      height: var(--topbar-h);
-      flex-shrink: 0;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 0 14px;
-      background: var(--bg-surface);
-      border-bottom: 1px solid var(--line);
-      z-index: 20;
-    }
-    .topbar-left, .topbar-right { display: flex; align-items: center; gap: 9px; min-width: 0; }
-    .brand { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-    .brand-mark {
-      display: grid; place-items: center; width: 27px; height: 27px;
-      border-radius: 7px; background: var(--accent-soft); color: var(--accent);
-    }
-    .brand-title { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -0.02em; }
-    .topbar-divider { width: 1px; height: 16px; background: var(--line); flex-shrink: 0; }
-    .source-chip { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .source-name {
-      font-size: 12px; color: var(--fg-2); white-space: nowrap;
-      overflow: hidden; text-overflow: ellipsis; max-width: 240px;
-    }
-    .source-meta {
-      font-size: 11px; color: var(--accent); background: var(--accent-soft);
-      padding: 2px 7px; border-radius: 4px; white-space: nowrap; flex-shrink: 0;
-    }
-
-    /* Buttons */
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      height: 31px; padding: 0 11px; border: 1px solid transparent; border-radius: 6px;
-      font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
-      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
-    }
-    .btn-primary { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
-    .btn-primary:hover { background: var(--accent-hover); }
-    .btn-ghost { background: transparent; color: var(--fg-2); border-color: var(--line); }
-    .btn-ghost:hover { background: var(--bg-hover); color: var(--fg); }
-    .btn-ghost.is-active { background: var(--bg-elev); color: var(--fg); border-color: var(--line-strong); }
-    .btn-icon { width: 31px; padding: 0; background: transparent; color: var(--fg-2); border-color: var(--line); }
-    .btn-icon:hover { background: var(--bg-hover); color: var(--fg); }
-    .btn-icon.is-active { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
-    .btn-compact { height: 25px; padding: 0 8px; font-size: 11px; background: var(--bg-elev); border-color: var(--line-strong); color: var(--fg); }
-    .btn-compact:hover { background: var(--bg-hover); }
-
-    /* Workspace */
-    .workspace {
-      flex: 1; min-height: 0; display: grid;
-      grid-template-columns: minmax(0, 1fr) var(--inspector-w);
-      transition: grid-template-columns 180ms ease;
-    }
-    .sf-app.inspector-collapsed .workspace { grid-template-columns: minmax(0, 1fr) 0px; }
-    .sf-app.inspector-collapsed .inspector { opacity: 0; pointer-events: none; border-left-color: transparent; }
-
-    /* Stage */
-    .stage-column { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-stage); position: relative; }
-    .stage-viewport {
-      flex: 1; min-height: 0; position: relative; display: flex;
-      align-items: center; justify-content: center; overflow: hidden;
-      background: radial-gradient(ellipse at 50% 45%, #121519 0%, #07080a 72%);
-      user-select: none;
-    }
-    #gl-canvas { display: block; max-width: 100%; max-height: 100%; cursor: pointer; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); }
-
-    .stage-hud-left, .stage-hud-right {
-      position: absolute; top: 12px; z-index: 6; pointer-events: none;
-      opacity: 0; transition: opacity 150ms ease;
-    }
-    .stage-hud-left { left: 12px; }
-    .stage-hud-right { right: 12px; }
-    .stage-viewport.is-comparing .stage-hud-left,
-    .stage-viewport.is-comparing .stage-hud-right,
-    .stage-viewport:hover .stage-hud-right { opacity: 1; }
-    .stage-label {
-      display: inline-block; padding: 4px 8px; border-radius: 5px;
-      background: rgba(10, 11, 13, 0.74); backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.1); color: var(--fg); font-size: 11px; font-weight: 500;
-    }
-    .stage-label-accent { color: var(--accent); }
-
-    /* Split wipe */
-    .split-handle {
-      position: absolute; top: 0; left: 50%; width: 28px; height: 100%;
-      transform: translateX(-50%); z-index: 9; cursor: ew-resize;
-      display: flex; align-items: center; justify-content: center; touch-action: none;
-    }
-    .split-line { width: 1.5px; height: 100%; background: rgba(255, 255, 255, 0.86); box-shadow: 0 0 8px rgba(0, 0, 0, 0.65); }
-    .split-knob {
-      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      width: 30px; height: 30px; border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, 0.9);
-      background: rgba(14, 16, 19, 0.88); backdrop-filter: blur(8px); color: var(--fg);
-      display: grid; place-items: center; cursor: ew-resize; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
-    }
-    .split-handle:hover .split-knob, .split-handle.is-dragging .split-knob {
-      background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
-    }
-
-    /* Drop hint */
-    .drop-hint {
-      position: absolute; top: 12px; left: 12px; z-index: 7;
-      display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px;
-      border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(12, 13, 16, 0.7); backdrop-filter: blur(10px);
-      color: var(--fg-2); font-size: 11px; cursor: pointer;
-    }
-    .drop-hint:hover { background: rgba(24, 27, 32, 0.92); color: var(--fg); }
-    .stage-viewport.is-comparing .drop-hint { opacity: 0; pointer-events: none; }
-    .drop-hint-icon { display: grid; place-items: center; color: var(--accent); }
-
-    /* Drag overlay */
-    .drop-overlay {
-      position: absolute; inset: 12px; z-index: 30; border-radius: 9px;
-      border: 1.5px dashed var(--accent); background: rgba(11, 12, 14, 0.88);
-      backdrop-filter: blur(12px); display: grid; place-items: center;
-      opacity: 0; pointer-events: none; transition: opacity 150ms ease;
-    }
-    .stage-column.is-dragover .drop-overlay { opacity: 1; }
-    .drop-overlay-inner { text-align: center; color: var(--accent); display: flex; flex-direction: column; align-items: center; gap: 8px; }
-    .drop-overlay-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--fg); }
-    .drop-overlay-sub { margin: 0; font-size: 12px; color: var(--fg-2); }
-
-    /* Error banner */
-    .error-banner {
-      position: absolute; bottom: 16px; left: 16px; right: 16px; max-width: 600px; margin: 0 auto;
-      z-index: 25; padding: 12px 14px; border-radius: 9px; background: rgba(34, 17, 15, 0.95);
-      border: 1px solid rgba(226, 109, 92, 0.42); backdrop-filter: blur(10px);
-    }
-    .error-banner-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; color: var(--danger); font-size: 12.5px; }
-    .error-banner p { margin: 0; font-size: 11.5px; color: var(--fg-2); }
-    .btn-dismiss { background: transparent; border: none; color: var(--fg-2); cursor: pointer; padding: 2px 5px; font-size: 13px; }
-    .btn-dismiss:hover { color: var(--fg); }
-    .code-snippet-row {
-      margin-top: 8px; display: flex; align-items: center; gap: 8px;
-      background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px 5px 9px;
-    }
-    .code-snippet-row code { flex: 1; font-size: 11px; color: var(--fg); overflow-x: auto; white-space: nowrap; }
-
-    /* Subtitles */
-    .subtitle-overlay {
-      position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
-      max-width: 82%; z-index: 8; pointer-events: none; text-align: center;
-    }
-    .subtitle-text {
-      display: inline-block; padding: 5px 12px; border-radius: 5px;
-      background: rgba(8, 9, 11, 0.8); color: #f8f9fa;
-      font-size: clamp(13px, 1.8vw, 18px); font-weight: 500; line-height: 1.35;
-      white-space: pre-line; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
-    }
-
-    /* Queue drawer */
-    .queue-drawer {
-      position: absolute; top: 12px; right: 12px; bottom: 12px; width: 270px; max-width: calc(100% - 24px);
-      z-index: 18; display: flex; flex-direction: column; border-radius: 9px;
-      background: rgba(15, 17, 21, 0.95); backdrop-filter: blur(14px);
-      border: 1px solid var(--line-strong); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55); overflow: hidden;
-    }
-    .queue-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 9px 11px; border-bottom: 1px solid var(--line); }
-    .queue-title { font-size: 11.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--fg-2); }
-    .queue-actions { display: flex; align-items: center; gap: 4px; }
-    .queue-sub-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 11px; font-size: 11px; color: var(--accent); background: var(--accent-soft); border-bottom: 1px solid var(--line); }
-    .queue-sub-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .queue-list { list-style: none; margin: 0; padding: 6px; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
-    .queue-empty { padding: 16px 10px; text-align: center; font-size: 11.5px; color: var(--fg-3); line-height: 1.45; }
-    .queue-item { display: flex; align-items: center; gap: 7px; padding: 7px 8px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
-    .queue-item:hover { background: var(--bg-hover); }
-    .queue-item.is-active { background: var(--accent-soft); border-color: rgba(229, 169, 60, 0.35); }
-    .queue-item-idx { font-size: 10.5px; color: var(--fg-3); width: 16px; flex-shrink: 0; }
-    .queue-item.is-active .queue-item-idx { color: var(--accent); }
-    .queue-item-name { flex: 1; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .queue-item-remove { background: transparent; border: none; color: var(--fg-3); font-size: 12px; cursor: pointer; padding: 1px 4px; }
-    .queue-item-remove:hover { color: var(--danger); }
-
-    .webgl-fallback { position: absolute; inset: 0; z-index: 40; display: grid; place-content: center; text-align: center; padding: 24px; background: var(--bg-stage); }
-
-    /* Transport */
-    .transport-bar {
-      flex-shrink: 0; background: var(--bg-surface); border-top: 1px solid var(--line);
-      padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 7px; z-index: 15;
-    }
-    .scrubber-wrap { position: relative; height: 14px; display: flex; align-items: center; }
-    .scrubber-track { position: relative; width: 100%; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); cursor: pointer; transition: height 110ms ease; }
-    .scrubber-wrap:hover .scrubber-track, .scrubber-track.is-scrubbing { height: 6px; }
-    .scrubber-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; border-radius: 999px; background: var(--accent); }
-    .scrubber-thumb {
-      position: absolute; top: 50%; left: 0%; width: 11px; height: 11px; border-radius: 999px;
-      background: #fff; transform: translate(-50%, -50%) scale(0); transition: transform 110ms ease; pointer-events: none;
-    }
-    .scrubber-wrap:hover .scrubber-thumb, .scrubber-track.is-scrubbing .scrubber-thumb { transform: translate(-50%, -50%) scale(1); }
-    .scrubber-tooltip {
-      position: absolute; bottom: 18px; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px;
-      background: #1c2026; border: 1px solid var(--line-strong); font-size: 11px; color: var(--fg); pointer-events: none; white-space: nowrap;
-    }
-
-    .transport-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .transport-group { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
-    .ctrl-btn {
-      display: grid; place-items: center; width: 28px; height: 29px; padding: 0;
-      border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--fg-2); cursor: pointer;
-    }
-    .ctrl-btn:hover { background: var(--bg-hover); color: var(--fg); }
-    .ctrl-btn.is-active { background: var(--accent-soft); color: var(--accent); }
-    .ctrl-btn-play { width: 34px; height: 31px; background: var(--bg-elev); border-color: var(--line); color: var(--fg); }
-    .ctrl-btn-play:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-    .ctrl-btn-badge { position: relative; }
-    .badge-count {
-      position: absolute; top: 1px; right: 0; min-width: 13px; height: 13px; padding: 0 3px;
-      border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 9px; font-weight: 700; line-height: 13px; text-align: center;
-    }
-    .volume-control { display: flex; align-items: center; gap: 3px; }
-    .volume-slider { width: 46px; height: 4px; accent-color: var(--accent); cursor: pointer; }
-    .timecode { margin-left: 4px; font-size: 11.5px; color: var(--fg); white-space: nowrap; }
-    .timecode-sep { color: var(--fg-3); margin: 0 2px; }
-
-    .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; gap: 2px; border-radius: 7px; background: var(--bg-app); border: 1px solid var(--line); }
-    .segmented-compact { display: inline-grid; grid-auto-columns: auto; }
-    .seg-btn {
-      height: 25px; padding: 0 7px; border: none; border-radius: 5px; background: transparent;
-      color: var(--fg-2); font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap;
-    }
-    .seg-btn:hover { color: var(--fg); }
-    .seg-btn.is-active { background: var(--bg-elev); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
-    .seg-btn[data-mode="flow"].is-active, .seg-btn[data-mode="vectors"].is-active { color: var(--accent); }
-    .ctrl-select { height: 28px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-app); color: var(--fg); font-size: 11px; cursor: pointer; }
-
-    /* Inspector */
-    .inspector {
-      width: var(--inspector-w); background: var(--bg-surface); border-left: 1px solid var(--line);
-      overflow-y: auto; display: flex; flex-direction: column;
-      scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
-    }
-    .inspector-section { padding: 12px 14px; border-bottom: 1px solid var(--line); }
-    .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-    .section-title { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-2); }
-    .section-tag { font-size: 10.5px; color: var(--fg-3); }
-
-    .metrics-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 10px; margin-bottom: 9px; }
-    .metric-item { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
-    .metric-label { width: 100%; font-size: 10.5px; color: var(--fg-3); }
-    .metric-value { font-size: 18px; font-weight: 600; line-height: 1.1; letter-spacing: -0.03em; }
-    .metric-value.accent { color: var(--accent); }
-    .metric-unit { font-size: 11px; color: var(--fg-3); }
-
-    .sparkline-box { background: var(--bg-app); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px 4px; }
-    .sparkline-head { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--fg-3); margin-bottom: 3px; }
-    .sparkline-svg { display: block; width: 100%; height: 30px; }
-    .sparkline-guide { stroke: rgba(255, 255, 255, 0.09); stroke-width: 1; stroke-dasharray: 2 3; }
-    .sparkline-area { fill: rgba(229, 169, 60, 0.14); }
-    .sparkline-line { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-
-    .control-block { margin-bottom: 10px; }
-    .control-block:last-child { margin-bottom: 0; }
-    .control-label-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
-    .control-label { font-size: 12px; font-weight: 500; }
-    .control-val { font-size: 11px; color: var(--fg-2); }
-    .control-hint { margin: 4px 0 0; font-size: 11px; line-height: 1.38; color: var(--fg-3); }
-    .control-row-inline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .control-text { display: flex; flex-direction: column; }
-    .control-hint-inline { font-size: 10.5px; color: var(--fg-3); }
-
-    .range-input { -webkit-appearance: none; appearance: none; width: 100%; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); cursor: pointer; }
-    .range-input::-webkit-slider-thumb {
-      -webkit-appearance: none; width: 13px; height: 13px; border-radius: 999px;
-      background: var(--fg); border: 2px solid var(--bg-surface); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
-    }
-    .range-input::-webkit-slider-thumb:hover { background: var(--accent); }
-    .range-input::-moz-range-thumb { width: 13px; height: 13px; border-radius: 999px; background: var(--fg); border: 2px solid var(--bg-surface); }
-
-    .switch { position: relative; width: 34px; height: 19px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--bg-app); cursor: pointer; padding: 0; flex-shrink: 0; }
-    .switch-thumb { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 999px; background: var(--fg-2); transition: transform 140ms ease, background-color 140ms ease; }
-    .switch.is-on { background: var(--accent-soft); border-color: var(--accent); }
-    .switch.is-on .switch-thumb { transform: translateX(15px); background: var(--accent); }
-
-    .info-list { margin: 0; display: flex; flex-direction: column; gap: 5px; }
-    .info-row { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; }
-    .info-row dt { color: var(--fg-3); }
-    .info-row dd { margin: 0; color: var(--fg-2); }
-
-    .inspector-footer { border-bottom: none; margin-top: auto; }
-    .shortcuts-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px 6px; font-size: 10.5px; color: var(--fg-3); }
-    .shortcuts-grid span { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
-    kbd { display: inline-block; padding: 1px 4px; border-radius: 3px; border: 1px solid var(--line-strong); background: var(--bg-app); font-family: var(--mono); font-size: 9.5px; color: var(--fg-2); }
-
-    @media (max-width: 900px) {
-      html, body { overflow: auto; }
-      .sf-app { height: auto; min-height: 100vh; }
-      .workspace { grid-template-columns: 1fr; grid-template-rows: minmax(280px, 56vh) auto; }
-      .sf-app.inspector-collapsed .workspace { grid-template-columns: 1fr; grid-template-rows: minmax(320px, 78vh) 0px; }
-      .inspector { width: 100%; border-left: none; border-top: 1px solid var(--line); }
-      .source-chip, .topbar-divider { display: none; }
-    }
-    @media (max-width: 600px) {
-      .volume-slider, #btn-demo-reel { display: none; }
-      .transport-row { gap: 6px; }
-      .drop-hint { font-size: 10.5px; max-width: calc(100% - 24px); }
-    }
-  </style>
+  <title>SmoothFrame — Local Real-Time 60fps Video Player</title>
+  <meta
+    name="description"
+    content="Play any local video in smooth 60fps or 120fps directly in your browser using GPU WebGL2 hierarchical optical flow frame interpolation. Zero uploads."
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='5' fill='%23121417'/%3E%3Crect x='3' y='5' width='6' height='14' rx='1.5' stroke='%23e5a93c' stroke-width='1.8' opacity='.45'/%3E%3Crect x='9' y='5' width='6' height='14' rx='1.5' fill='%23e5a93c' fill-opacity='.25' stroke='%23e5a93c' stroke-width='1.6'/%3E%3Crect x='15' y='5' width='6' height='14' rx='1.5' stroke='%23e5a93c' stroke-width='1.8'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./src/styles/index.css?v=4" />
 </head>
 <body>
-  <div class="sf-app" id="app-shell">
+  <div class="app-shell" id="app-shell">
+    <!-- Top Chrome Bar -->
     <header class="topbar">
       <div class="topbar-left">
         <div class="brand">
           <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
               <rect x="2.5" y="4.5" width="7" height="15" rx="1.8" stroke="currentColor" stroke-width="1.8" opacity="0.45"/>
               <rect x="8.5" y="4.5" width="7" height="15" rx="1.8" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="1.5"/>
               <rect x="14.5" y="4.5" width="7" height="15" rx="1.8" stroke="currentColor" stroke-width="1.8"/>
@@ -378,26 +37,38 @@
           <h1 class="brand-title">SmoothFrame</h1>
         </div>
         <span class="topbar-divider" aria-hidden="true"></span>
-        <div class="source-chip">
+        <div class="source-chip" id="source-chip" title="Current media source">
           <span class="source-name" id="header-source-name">Motion Calibration Reel</span>
           <span class="source-meta mono" id="header-source-meta">24 → 60 fps</span>
         </div>
       </div>
 
       <div class="topbar-right">
-        <input type="file" id="file-input" class="visually-hidden" multiple accept="video/*,.mp4,.webm,.mov,.m4v,.ogv,.ogg,.mkv,.avi,.srt,.vtt" />
-        <input type="file" id="sub-input" class="visually-hidden" accept=".srt,.vtt" />
-        <button type="button" class="btn btn-primary" id="btn-open-file" title="Open local video file(s) (O)">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <input
+          type="file"
+          id="file-input"
+          class="visually-hidden"
+          multiple
+        />
+        <input
+          type="file"
+          id="sub-input"
+          class="visually-hidden"
+          accept=".srt,.vtt"
+        />
+        <button type="button" class="btn btn-primary" id="btn-open-file" title="Open a local video file (O)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
             <polyline points="17 8 12 3 7 8"/>
             <line x1="12" y1="3" x2="12" y2="15"/>
           </svg>
           <span>Open Video</span>
         </button>
-        <button type="button" class="btn btn-ghost is-active" id="btn-demo-reel" title="Switch to built-in 24fps motion reel">Demo Reel</button>
-        <button type="button" class="btn btn-icon is-active" id="btn-toggle-inspector" aria-pressed="true" aria-label="Toggle inspector" title="Toggle inspector (I)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <button type="button" class="btn btn-ghost is-active" id="btn-demo-reel" title="Switch to built-in 24fps motion test reel">
+          Demo Reel
+        </button>
+        <button type="button" class="btn btn-icon is-active" id="btn-toggle-inspector" aria-pressed="true" aria-label="Toggle inspector panel" title="Toggle inspector (I)">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="4" width="18" height="16" rx="2"/>
             <line x1="15" y1="4" x2="15" y2="20"/>
           </svg>
@@ -405,59 +76,90 @@
       </div>
     </header>
 
+    <!-- Workspace Area -->
     <main class="workspace">
+      <!-- Video Stage -->
       <section class="stage-column" id="stage-column" aria-label="Video player stage">
         <div class="stage-viewport" id="stage-viewport">
           <canvas id="gl-canvas" aria-label="Interpolated video output canvas"></canvas>
           <video id="video-element" playsinline preload="auto" crossorigin="anonymous" class="visually-hidden"></video>
 
-          <div class="stage-hud-left" aria-hidden="true"><span class="stage-label mono" id="hud-left-label">Original · 24 fps</span></div>
-          <div class="stage-hud-right" aria-hidden="true"><span class="stage-label stage-label-accent mono" id="hud-right-label">Flow · 60 fps</span></div>
+          <!-- Subtle live status corner badge (only mode/split context, no pulsing dots) -->
+          <div class="stage-hud-left" id="stage-hud-left" aria-hidden="true">
+            <span class="stage-label mono" id="hud-left-label">Original · 24 fps</span>
+          </div>
+          <div class="stage-hud-right" id="stage-hud-right" aria-hidden="true">
+            <span class="stage-label stage-label-accent mono" id="hud-right-label">Flow · 60 fps</span>
+          </div>
 
-          <div class="split-handle" id="split-handle" role="slider" aria-label="Comparison split position" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50" tabindex="0" hidden>
+          <!-- Split Comparison Handle -->
+          <div
+            class="split-handle"
+            id="split-handle"
+            role="slider"
+            aria-label="Comparison split position"
+            aria-valuemin="5"
+            aria-valuemax="95"
+            aria-valuenow="50"
+            tabindex="0"
+            hidden
+          >
             <div class="split-line"></div>
-            <button type="button" class="split-knob" aria-label="Drag to compare" tabindex="-1">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="9 18 3 12 9 6"/><polyline points="15 6 21 12 15 18"/>
+            <button type="button" class="split-knob" id="split-knob" aria-label="Drag to compare original vs interpolated" tabindex="-1">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 3 12 9 6"/>
+                <polyline points="15 6 21 12 15 18"/>
               </svg>
             </button>
           </div>
 
-          <button type="button" class="drop-hint" id="drop-hint" title="Open or drop any video file — zero installs, zero uploads">
+          <!-- Quick drop hint inside bottom-right of canvas when on demo -->
+          <button type="button" class="drop-hint" id="drop-hint" title="Click or drop a video file to play it locally">
             <span class="drop-hint-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/>
+                <rect x="2" y="4" width="20" height="16" rx="2"/>
+                <polygon points="10 9 15 12 10 15 10 9"/>
               </svg>
             </span>
-            <span>Drop any MP4, WebM or MOV here — zero install, 100% in browser</span>
+            <span>Drop any MP4, MKV, WebM, MOV or TS — plays 100% locally</span>
           </button>
 
-          <div class="drop-overlay" aria-hidden="true">
+          <!-- Drag-and-drop full stage overlay -->
+          <div class="drop-overlay" id="drop-overlay" aria-hidden="true">
             <div class="drop-overlay-inner">
-              <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
               </svg>
               <p class="drop-overlay-title">Release to play in 60fps</p>
-              <p class="drop-overlay-sub">Runs locally in your browser. Zero uploads.</p>
+              <p class="drop-overlay-sub">Stays local on your device. Zero uploads.</p>
             </div>
           </div>
 
+          <!-- Transient status pill while opening MKV/AC-3/DTS streams -->
+          <div class="stage-status mono" id="stage-status" role="status" aria-live="polite" hidden>Opening stream…</div>
+
+          <!-- Codec / Error notice overlay -->
           <div class="error-banner" id="error-banner" role="alert" hidden>
             <div class="error-banner-head">
-              <strong id="error-title">Could not decode video</strong>
-              <button type="button" class="btn-dismiss" id="btn-dismiss-error" aria-label="Dismiss">✕</button>
+              <strong id="error-title">Unsupported video codec</strong>
+              <button type="button" class="btn-dismiss" id="btn-dismiss-error" aria-label="Dismiss message">✕</button>
             </div>
             <p id="error-message"></p>
             <div class="code-snippet-row" id="error-ffmpeg-row" hidden>
-              <code class="mono" id="error-ffmpeg-cmd"></code>
+              <code class="mono" id="error-ffmpeg-cmd">ffmpeg -i input.mkv -c:v libx264 -c:a aac output.mp4</code>
               <button type="button" class="btn btn-compact" id="btn-copy-ffmpeg">Copy</button>
+              <button type="button" class="btn btn-primary btn-compact-primary" id="btn-error-transcode" hidden>Convert Now</button>
             </div>
           </div>
 
+          <!-- Subtitle Overlay (.srt / .vtt) -->
           <div class="subtitle-overlay" id="subtitle-overlay" aria-live="polite" hidden>
             <span class="subtitle-text" id="subtitle-text"></span>
           </div>
 
+          <!-- Playlist / Queue Drawer -->
           <div class="queue-drawer" id="queue-drawer" role="region" aria-label="Playback queue" hidden>
             <div class="queue-header">
               <span class="queue-title">Queue</span>
@@ -476,102 +178,200 @@
             </ul>
           </div>
 
+          <!-- WebGL Unavailable fallback -->
           <div class="webgl-fallback" id="webgl-fallback" hidden>
             <h2>WebGL2 is required</h2>
-            <p>Enable hardware acceleration in Chrome, Edge, Firefox, or Safari to run real-time GPU optical flow.</p>
+            <p>Your browser or device does not expose WebGL2 for real-time GPU optical flow shaders. Try Chrome, Edge, Firefox, or Safari with hardware acceleration enabled.</p>
           </div>
         </div>
 
-        <div class="transport-bar">
+        <!-- Transport & Scrubber Bar -->
+        <div class="transport-bar" id="transport-bar">
+          <!-- Seek Track -->
           <div class="scrubber-wrap" id="scrubber-wrap">
             <div class="scrubber-track" id="scrubber-track" role="slider" aria-label="Playback timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+              <div class="scrubber-buffer" id="scrubber-buffer"></div>
               <div class="scrubber-fill" id="scrubber-fill"></div>
               <div class="scrubber-thumb" id="scrubber-thumb"></div>
             </div>
             <div class="scrubber-tooltip mono" id="scrubber-tooltip" hidden>00:00.00</div>
           </div>
 
+          <!-- Controls Row -->
           <div class="transport-row">
             <div class="transport-group">
-              <button type="button" class="ctrl-btn" id="btn-step-back" aria-label="Previous frame" title="Previous frame (←)">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="5" x2="6" y2="19"/><polygon points="18 6 9 12 18 18 18 6"/></svg>
+              <button type="button" class="ctrl-btn" id="btn-step-back" aria-label="Step back one source frame" title="Previous frame (←)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="6" y1="5" x2="6" y2="19"/>
+                  <polygon points="18 6 9 12 18 18 18 6"/>
+                </svg>
               </button>
+
               <button type="button" class="ctrl-btn ctrl-btn-play" id="btn-play-pause" aria-label="Pause" title="Play / Pause (Space)">
-                <svg id="icon-pause" viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1"/><rect x="13.5" y="4" width="4.5" height="16" rx="1"/></svg>
-                <svg id="icon-play" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" hidden><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                <svg id="icon-pause" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                  <rect x="6" y="4" width="4.5" height="16" rx="1"/>
+                  <rect x="13.5" y="4" width="4.5" height="16" rx="1"/>
+                </svg>
+                <svg id="icon-play" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" hidden>
+                  <polygon points="6 4 20 12 6 20 6 4"/>
+                </svg>
               </button>
-              <button type="button" class="ctrl-btn" id="btn-step-fwd" aria-label="Next frame" title="Next frame (→)">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 6 15 12 6 18 6 6"/><line x1="18" y1="5" x2="18" y2="19"/></svg>
+
+              <button type="button" class="ctrl-btn" id="btn-step-fwd" aria-label="Step forward one source frame" title="Next frame (→)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="6 6 15 12 6 18 6 6"/>
+                  <line x1="18" y1="5" x2="18" y2="19"/>
+                </svg>
               </button>
-              <div class="volume-control">
-                <button type="button" class="ctrl-btn" id="btn-mute" aria-label="Mute" title="Mute (M)">
-                  <svg id="icon-vol-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
-                  <svg id="icon-vol-off" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" hidden><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+
+              <div class="volume-control" id="volume-control">
+                <button type="button" class="ctrl-btn" id="btn-mute" aria-label="Mute" title="Mute / Unmute (M)">
+                  <svg id="icon-vol-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                  </svg>
+                  <svg id="icon-vol-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" hidden>
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                    <line x1="23" y1="9" x2="17" y2="15"/>
+                    <line x1="17" y1="9" x2="23" y2="15"/>
+                  </svg>
                 </button>
                 <input type="range" class="volume-slider" id="volume-slider" min="0" max="1" step="0.02" value="0.85" aria-label="Volume" />
               </div>
-              <div class="timecode mono"><span id="time-current">00:00.00</span><span class="timecode-sep">/</span><span id="time-duration">00:13.00</span></div>
+
+              <div class="timecode mono" id="timecode">
+                <span id="time-current">00:00.00</span>
+                <span class="timecode-sep">/</span>
+                <span id="time-duration">00:13.00</span>
+              </div>
             </div>
 
-            <div class="transport-group">
-              <div class="segmented segmented-compact" role="group" aria-label="Interpolation mode">
-                <button type="button" class="seg-btn" data-mode="original">Off</button>
-                <button type="button" class="seg-btn" data-mode="blend">Blend</button>
-                <button type="button" class="seg-btn is-active" data-mode="flow">Flow</button>
-                <button type="button" class="seg-btn" data-mode="vectors">Vectors</button>
+            <div class="transport-group transport-group-right">
+              <div class="segmented segmented-compact" role="group" aria-label="Quick interpolation mode">
+                <button type="button" class="seg-btn" data-mode="original" id="quick-mode-original" title="Native source frame rate">Off</button>
+                <button type="button" class="seg-btn" data-mode="blend" id="quick-mode-blend" title="Simple linear frame blending">Blend</button>
+                <button type="button" class="seg-btn is-active" data-mode="flow" id="quick-mode-flow" title="GPU Optical Flow interpolation">Flow</button>
+                <button type="button" class="seg-btn" data-mode="vectors" id="quick-mode-vectors" title="Motion vector visualization (V)">Vectors</button>
               </div>
-              <select id="select-target-fps" class="ctrl-select mono" aria-label="Target frame rate">
-                <option value="60" selected>60 fps</option>
-                <option value="120">120 fps</option>
-                <option value="display">Display</option>
-                <option value="source">Source</option>
-              </select>
-              <select id="select-speed" class="ctrl-select mono" aria-label="Playback speed">
-                <option value="0.25">0.25×</option>
-                <option value="0.5">0.5×</option>
-                <option value="1" selected>1.0×</option>
-                <option value="1.5">1.5×</option>
-                <option value="2">2.0×</option>
-              </select>
-              <button type="button" class="ctrl-btn is-active" id="btn-loop" aria-pressed="true" aria-label="Toggle loop" title="Loop (L)">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+
+              <label class="select-wrap" title="Target output frame rate">
+                <span class="visually-hidden">Target FPS</span>
+                <select id="select-target-fps" class="ctrl-select mono" aria-label="Target frame rate">
+                  <option value="60" selected>60 fps</option>
+                  <option value="120">120 fps</option>
+                  <option value="display">Display</option>
+                  <option value="source">Source</option>
+                </select>
+              </label>
+
+              <label class="select-wrap" title="Playback speed">
+                <span class="visually-hidden">Playback speed</span>
+                <select id="select-speed" class="ctrl-select mono" aria-label="Playback speed">
+                  <option value="0.25">0.25×</option>
+                  <option value="0.5">0.5×</option>
+                  <option value="1" selected>1.0×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="2">2.0×</option>
+                </select>
+              </label>
+
+              <button type="button" class="ctrl-btn is-active" id="btn-loop" aria-pressed="true" aria-label="Toggle loop" title="Loop current video (L)">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="17 1 21 5 17 9"/>
+                  <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+                  <polyline points="7 23 3 19 7 15"/>
+                  <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+                </svg>
               </button>
-              <button type="button" class="ctrl-btn" id="btn-cc" aria-pressed="false" aria-label="Subtitles" title="Subtitles .SRT/.VTT (C)">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 10.5a2 2 0 1 0 0 3"/><path d="M17 10.5a2 2 0 1 0 0 3"/></svg>
+
+              <button type="button" class="ctrl-btn" id="btn-cc" aria-pressed="false" aria-label="Load or toggle subtitles" title="Subtitles .SRT/.VTT (C)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="5" width="20" height="14" rx="2"/>
+                  <path d="M10 10.5a2 2 0 1 0 0 3"/>
+                  <path d="M17 10.5a2 2 0 1 0 0 3"/>
+                </svg>
               </button>
-              <button type="button" class="ctrl-btn ctrl-btn-badge" id="btn-queue" aria-expanded="false" aria-label="Playlist queue" title="Queue (Q)">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>
+
+              <button type="button" class="ctrl-btn ctrl-btn-badge" id="btn-queue" aria-expanded="false" aria-label="Toggle playlist queue" title="Playlist queue (Q)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="8" y1="6" x2="21" y2="6"/>
+                  <line x1="8" y1="12" x2="21" y2="12"/>
+                  <line x1="8" y1="18" x2="21" y2="18"/>
+                  <circle cx="4" cy="6" r="1" fill="currentColor"/>
+                  <circle cx="4" cy="12" r="1" fill="currentColor"/>
+                  <circle cx="4" cy="18" r="1" fill="currentColor"/>
+                </svg>
                 <span class="badge-count mono" id="queue-count" hidden>0</span>
               </button>
-              <button type="button" class="ctrl-btn" id="btn-split" aria-pressed="false" aria-label="Split compare" title="Split compare (S)">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/><path d="M8 10l-2 2 2 2"/><path d="M16 10l2 2-2 2"/></svg>
+
+              <button type="button" class="ctrl-btn" id="btn-split" aria-pressed="false" aria-label="Toggle split screen comparison" title="Split compare Original vs Interpolated (S)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="16" rx="2"/>
+                  <line x1="12" y1="4" x2="12" y2="20"/>
+                  <path d="M8 10l-2 2 2 2"/>
+                  <path d="M16 10l2 2-2 2"/>
+                </svg>
               </button>
-              <button type="button" class="ctrl-btn" id="btn-snapshot" aria-label="Save snapshot PNG" title="Save PNG snapshot">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+
+              <button type="button" class="ctrl-btn" id="btn-snapshot" aria-label="Save current frame as PNG" title="Save PNG snapshot">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                  <circle cx="12" cy="13" r="4"/>
+                </svg>
               </button>
-              <button type="button" class="ctrl-btn" id="btn-fullscreen" aria-label="Fullscreen" title="Fullscreen (F)">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+
+              <button type="button" class="ctrl-btn" id="btn-fullscreen" aria-label="Toggle fullscreen" title="Fullscreen (F)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="15 3 21 3 21 9"/>
+                  <polyline points="9 21 3 21 3 15"/>
+                  <line x1="21" y1="3" x2="14" y2="10"/>
+                  <line x1="3" y1="21" x2="10" y2="14"/>
+                </svg>
               </button>
             </div>
           </div>
         </div>
       </section>
 
-      <aside class="inspector" aria-label="Interpolation engine inspector">
+      <!-- Right Inspector Rail -->
+      <aside class="inspector" id="inspector" aria-label="Interpolation engine inspector">
+        <!-- Live Telemetry Section -->
         <div class="inspector-section">
           <div class="section-header">
             <h2 class="section-title">Live Telemetry</h2>
             <span class="section-tag mono" id="gpu-backend-tag">WebGL2</span>
           </div>
+
           <div class="metrics-grid">
-            <div class="metric-item"><span class="metric-label">Output</span><span class="metric-value mono accent" id="stat-output-fps">60.0</span><span class="metric-unit">fps</span></div>
-            <div class="metric-item"><span class="metric-label">Source</span><span class="metric-value mono" id="stat-source-fps">24.0</span><span class="metric-unit">fps</span></div>
-            <div class="metric-item"><span class="metric-label">Frame Time</span><span class="metric-value mono" id="stat-frame-ms">16.7</span><span class="metric-unit">ms</span></div>
-            <div class="metric-item"><span class="metric-label">Cuts Caught</span><span class="metric-value mono" id="stat-cuts">0</span><span class="metric-unit" id="stat-dups-label">0 dups</span></div>
+            <div class="metric-item">
+              <span class="metric-label">Output</span>
+              <span class="metric-value mono accent" id="stat-output-fps">60.0</span>
+              <span class="metric-unit">fps</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Source</span>
+              <span class="metric-value mono" id="stat-source-fps">24.0</span>
+              <span class="metric-unit">fps</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Frame Time</span>
+              <span class="metric-value mono" id="stat-frame-ms">16.7</span>
+              <span class="metric-unit">ms</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Cuts Caught</span>
+              <span class="metric-value mono" id="stat-cuts">0</span>
+              <span class="metric-unit" id="stat-dups-label">0 dups</span>
+            </div>
           </div>
+
           <div class="sparkline-box" aria-hidden="true">
-            <div class="sparkline-head"><span>Frame interval</span><span class="mono" id="stat-flow-ms">flow 0.0 ms</span></div>
-            <svg viewBox="0 0 260 44" preserveAspectRatio="none" class="sparkline-svg">
+            <div class="sparkline-head">
+              <span>Frame interval</span>
+              <span class="mono" id="stat-flow-ms">flow 0.0 ms</span>
+            </div>
+            <svg viewBox="0 0 260 44" preserveAspectRatio="none" class="sparkline-svg" id="sparkline-svg">
               <line x1="0" y1="22" x2="260" y2="22" class="sparkline-guide" />
               <path d="" class="sparkline-area" id="sparkline-area" />
               <path d="" class="sparkline-line" id="sparkline-line" />
@@ -579,1373 +379,198 @@
           </div>
         </div>
 
+        <!-- Interpolation Controls -->
         <div class="inspector-section">
-          <div class="section-header"><h2 class="section-title">Interpolation</h2></div>
+          <div class="section-header">
+            <h2 class="section-title">Interpolation</h2>
+          </div>
+
           <div class="control-block">
-            <div class="control-label-row"><span class="control-label">Search Quality</span><span class="control-val mono" id="val-quality">Balanced</span></div>
-            <div class="segmented" role="group" aria-label="Quality preset">
-              <button type="button" class="seg-btn" data-quality="fast">Fast</button>
-              <button type="button" class="seg-btn is-active" data-quality="balanced">Balanced</button>
-              <button type="button" class="seg-btn" data-quality="high">High</button>
+            <div class="control-label-row">
+              <span class="control-label">Search Quality</span>
+              <span class="control-val mono" id="val-quality">Balanced</span>
+            </div>
+            <div class="segmented" role="group" aria-label="Optical flow quality preset">
+              <button type="button" class="seg-btn" data-quality="fast" id="btn-q-fast">Fast</button>
+              <button type="button" class="seg-btn is-active" data-quality="balanced" id="btn-q-balanced">Balanced</button>
+              <button type="button" class="seg-btn" data-quality="high" id="btn-q-high">High</button>
             </div>
           </div>
+
           <div class="control-block">
-            <div class="control-label-row"><label for="slider-strength" class="control-label">Motion Strength</label><span class="control-val mono" id="val-strength">100%</span></div>
+            <div class="control-label-row">
+              <label for="slider-strength" class="control-label">Motion Strength</label>
+              <span class="control-val mono" id="val-strength">100%</span>
+            </div>
             <input type="range" class="range-input" id="slider-strength" min="0" max="1" step="0.05" value="1" />
           </div>
+
           <div class="control-block">
-            <div class="control-label-row"><label for="slider-masking" class="control-label">Artifact Masking</label><span class="control-val mono" id="val-masking">0.55</span></div>
+            <div class="control-label-row">
+              <label for="slider-masking" class="control-label">Artifact Masking</label>
+              <span class="control-val mono" id="val-masking">0.55</span>
+            </div>
             <input type="range" class="range-input" id="slider-masking" min="0" max="1" step="0.05" value="0.55" />
             <p class="control-hint">Falls back gently on occluded edges and fast thin details to reduce haloing.</p>
           </div>
+
           <div class="control-block">
-            <div class="control-label-row"><label for="slider-scene-cut" class="control-label">Scene-Cut Threshold</label><span class="control-val mono" id="val-scene-cut">0.18</span></div>
+            <div class="control-label-row">
+              <label for="slider-scene-cut" class="control-label">Scene-Cut Threshold</label>
+              <span class="control-val mono" id="val-scene-cut">0.18</span>
+            </div>
             <input type="range" class="range-input" id="slider-scene-cut" min="0.06" max="0.45" step="0.01" value="0.18" />
           </div>
+
           <div class="control-block control-row-inline">
-            <div class="control-text"><label for="toggle-dedup" class="control-label">Deduplicate Frames</label><span class="control-hint-inline">Best for anime on 2s/3s</span></div>
-            <button type="button" class="switch is-on" role="switch" aria-checked="true" id="toggle-dedup"><span class="switch-thumb"></span></button>
+            <div class="control-text">
+              <label for="toggle-dedup" class="control-label">Deduplicate Frames</label>
+              <span class="control-hint-inline">Best for anime on 2s/3s</span>
+            </div>
+            <button type="button" class="switch is-on" role="switch" aria-checked="true" id="toggle-dedup">
+              <span class="switch-thumb"></span>
+            </button>
           </div>
         </div>
 
+        <!-- Demo Reel Source Controls (shown when Demo Reel is active) -->
         <div class="inspector-section" id="section-demo-controls">
-          <div class="section-header"><h2 class="section-title">Demo Reel Source</h2></div>
+          <div class="section-header">
+            <h2 class="section-title">Demo Reel Source</h2>
+          </div>
+
           <div class="control-block">
-            <div class="control-label-row"><span class="control-label">Simulated Native FPS</span><span class="control-val mono" id="val-demo-fps">24 fps</span></div>
-            <div class="segmented" role="group" aria-label="Demo source FPS">
-              <button type="button" class="seg-btn" data-demo-fps="12">12</button>
-              <button type="button" class="seg-btn" data-demo-fps="15">15</button>
-              <button type="button" class="seg-btn is-active" data-demo-fps="24">24</button>
-              <button type="button" class="seg-btn" data-demo-fps="30">30</button>
+            <div class="control-label-row">
+              <span class="control-label">Simulated Native FPS</span>
+              <span class="control-val mono" id="val-demo-fps">24 fps</span>
+            </div>
+            <div class="segmented" role="group" aria-label="Demo reel source FPS">
+              <button type="button" class="seg-btn" data-demo-fps="12" id="btn-demo-12">12</button>
+              <button type="button" class="seg-btn" data-demo-fps="15" id="btn-demo-15">15</button>
+              <button type="button" class="seg-btn is-active" data-demo-fps="24" id="btn-demo-24">24</button>
+              <button type="button" class="seg-btn" data-demo-fps="30" id="btn-demo-30">30</button>
             </div>
           </div>
+
           <div class="control-block">
-            <div class="control-label-row"><span class="control-label">Scene Jump</span></div>
-            <div class="segmented" role="group" aria-label="Demo scene">
-              <button type="button" class="seg-btn is-active" data-demo-scene="auto">Auto</button>
-              <button type="button" class="seg-btn" data-demo-scene="pan">Horizon</button>
-              <button type="button" class="seg-btn" data-demo-scene="pendulum">Pendulum</button>
+            <div class="control-label-row">
+              <span class="control-label">Scene Jump</span>
+            </div>
+            <div class="segmented" role="group" aria-label="Demo scene selector">
+              <button type="button" class="seg-btn is-active" data-demo-scene="auto" id="btn-scene-auto">Auto</button>
+              <button type="button" class="seg-btn" data-demo-scene="pan" id="btn-scene-pan">Horizon</button>
+              <button type="button" class="seg-btn" data-demo-scene="pendulum" id="btn-scene-pendulum">Pendulum</button>
             </div>
           </div>
         </div>
 
+        <!-- Media Info -->
         <div class="inspector-section">
-          <div class="section-header"><h2 class="section-title">Source Details</h2></div>
+          <div class="section-header">
+            <h2 class="section-title">Source Details</h2>
+          </div>
           <dl class="info-list">
-            <div class="info-row"><dt>Resolution</dt><dd class="mono" id="info-resolution">1280 × 720</dd></div>
-            <div class="info-row"><dt>Flow Grid</dt><dd class="mono" id="info-flow-grid">160 × 90</dd></div>
-            <div class="info-row"><dt>Duration</dt><dd class="mono" id="info-duration">00:13.00</dd></div>
-            <div class="info-row"><dt>Mode</dt><dd class="mono">Pure Browser · WebGL2</dd></div>
+            <div class="info-row">
+              <dt>Resolution</dt>
+              <dd class="mono" id="info-resolution">1280 × 720</dd>
+            </div>
+            <div class="info-row">
+              <dt>Flow Grid</dt>
+              <dd class="mono" id="info-flow-grid">160 × 90</dd>
+            </div>
+            <div class="info-row">
+              <dt>Duration</dt>
+              <dd class="mono" id="info-duration">00:13.00</dd>
+            </div>
+            <div class="info-row">
+              <dt>Engine</dt>
+              <dd class="mono" id="info-engine">Hierarchical Flow</dd>
+            </div>
+            <div class="info-row" id="info-codec-row">
+              <dt>Codecs</dt>
+              <dd class="mono" id="info-codec">Procedural Canvas</dd>
+            </div>
+            <div class="info-row" id="info-audio-row" hidden>
+              <dt>Audio Track</dt>
+              <dd>
+                <select id="select-audio-track" class="info-select mono" aria-label="Audio track"></select>
+              </dd>
+            </div>
           </dl>
+
+          <details class="compat-details">
+            <summary>Supported formats &amp; codec notes</summary>
+            <p>
+              Plays <strong>MP4, WebM, MOV, MKV, TS/M2TS</strong> directly in the browser with zero uploads.
+              MKV containers use streaming WebCodecs + built-in <strong>AC-3 / E-AC-3 / DTS</strong> WASM audio decoders
+              so large 1–4 GB movies open without loading into RAM.
+            </p>
+            <p class="compat-sub">
+              For rare codecs browsers cannot hardware-decode (e.g. Xvid/DivX AVI or 10-bit HEVC on unsupported GPUs), remuxing H.264 takes seconds with:
+            </p>
+            <code class="mono block-code">ffmpeg -i movie.mkv -c:v copy -c:a aac movie.mp4</code>
+          </details>
         </div>
 
+        <!-- Companion Backend (only shown when connected on localhost/127.0.0.1) -->
+        <div class="inspector-section" id="section-backend" hidden>
+          <div class="section-header">
+            <h2 class="section-title">Companion Backend</h2>
+            <span class="section-tag mono" id="backend-status-tag">Browser</span>
+          </div>
+
+          <div id="backend-static-note">
+            <p class="control-hint" style="margin-top:0">
+              Start the local Python companion for FFmpeg remuxing and offline RIFE 60 fps export:
+            </p>
+            <code class="mono block-code" style="margin-top:6px">python3 backend/server.py</code>
+          </div>
+
+          <div id="backend-active-panel" hidden>
+            <div class="backend-caps">
+              <span class="cap-item mono" id="cap-ffmpeg">FFmpeg: —</span>
+              <span class="cap-item mono" id="cap-rife">RIFE AI: —</span>
+            </div>
+            <div class="backend-actions">
+              <button type="button" class="btn btn-ghost btn-backend" id="btn-backend-transcode" disabled>Convert to MP4</button>
+              <button type="button" class="btn btn-primary btn-backend" id="btn-backend-interpolate" disabled>Export 60 fps</button>
+            </div>
+            <p class="control-hint" id="backend-action-hint">Open a local video file to enable transcoding or AI export.</p>
+
+            <div class="job-progress-box" id="job-progress-box" hidden>
+              <div class="job-progress-head">
+                <span id="job-stage-text">Working…</span>
+                <span class="mono" id="job-percent-text">0%</span>
+              </div>
+              <div class="job-bar-track">
+                <div class="job-bar-fill" id="job-bar-fill"></div>
+              </div>
+              <div class="job-done-actions" id="job-done-actions" hidden>
+                <button type="button" class="btn btn-primary btn-compact-primary" id="btn-job-play">Play in 60 fps</button>
+                <a class="btn btn-compact" id="link-job-download" download>Save MP4</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Compact Keyboard Shortcuts -->
         <div class="inspector-section inspector-footer">
           <div class="shortcuts-grid">
-            <span><kbd>Space</kbd> Play</span><span><kbd>S</kbd> Split</span><span><kbd>V</kbd> Vectors</span>
-            <span><kbd>←</kbd><kbd>→</kbd> Frame</span><span><kbd>L</kbd> Loop</span><span><kbd>C</kbd> Subs</span>
-            <span><kbd>Q</kbd> Queue</span><span><kbd>O</kbd> Open</span><span><kbd>F</kbd> Full</span>
+            <span><kbd>Space</kbd> Play</span>
+            <span><kbd>S</kbd> Split</span>
+            <span><kbd>V</kbd> Vectors</span>
+            <span><kbd>←</kbd><kbd>→</kbd> Frame</span>
+            <span><kbd>L</kbd> Loop</span>
+            <span><kbd>C</kbd> Subs</span>
+            <span><kbd>Q</kbd> Queue</span>
+            <span><kbd>O</kbd> Open</span>
+            <span><kbd>F</kbd> Full</span>
           </div>
         </div>
       </aside>
     </main>
   </div>
 
-  <script>
-  (function () {
-    'use strict';
-
-    // --- Subtitle Parser (.SRT / .VTT) ---
-    function parseTimestamp(raw) {
-      const s = (raw || '').trim().replace(',', '.');
-      const parts = s.split(':');
-      if (parts.length === 3) return Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2]);
-      if (parts.length === 2) return Number(parts[0]) * 60 + Number(parts[1]);
-      return NaN;
-    }
-    function stripTags(line) {
-      return line.replace(/<[^>]+>/g, '').replace(/\{\\[^}]+\}/g, '');
-    }
-    function parseSubtitles(text) {
-      if (!text) return [];
-      const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^WEBVTT[^\n]*\n+/, '');
-      const cues = [];
-      for (const block of normalized.split(/\n{2,}/)) {
-        const lines = block.split('\n').map((l) => l.trimEnd());
-        const timingIdx = lines.findIndex((l) => l.includes('-->'));
-        if (timingIdx === -1) continue;
-        const timingParts = lines[timingIdx].split('-->');
-        if (timingParts.length < 2) continue;
-        const start = parseTimestamp(timingParts[0]);
-        const end = parseTimestamp(timingParts[1].trim().split(/\s+/)[0]);
-        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
-        const textLines = lines.slice(timingIdx + 1).map(stripTags).filter((l) => l.trim().length > 0);
-        if (textLines.length) cues.push({ start, end, text: textLines.join('\n') });
-      }
-      cues.sort((a, b) => a.start - b.start);
-      return cues;
-    }
-    function findActiveCue(cues, timeSec) {
-      let lo = 0, hi = cues.length - 1;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        const cue = cues[mid];
-        if (timeSec < cue.start) hi = mid - 1;
-        else if (timeSec > cue.end) lo = mid + 1;
-        else return cue.text;
-      }
-      return '';
-    }
-
-    // --- WebGL2 Hierarchical Optical Flow Engine ---
-    const FLOW_MAX = 0.14;
-    const QUALITY_PRESETS = {
-      fast: { baseMaxDim: 128, levels: 2, coarseRadius: 2, refineRadius: 1, subpixel: false, smoothPasses: 1 },
-      balanced: { baseMaxDim: 160, levels: 3, coarseRadius: 3, refineRadius: 2, subpixel: true, smoothPasses: 1 },
-      high: { baseMaxDim: 224, levels: 3, coarseRadius: 3, refineRadius: 2, subpixel: true, smoothPasses: 2 }
-    };
-
-    const VERT_SRC = `#version 300 es
-precision highp float;
-out vec2 vUv;
-void main() {
-  vec2 pos = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
-  vUv = pos * 0.5 + 0.5;
-  gl_Position = vec4(pos, 0.0, 1.0);
-}`;
-
-    const FLOW_PACK_GLSL = `
-const float FLOW_MAX = ${FLOW_MAX.toFixed(4)};
-vec4 packFlow(vec2 v) {
-  vec2 u = clamp(v / FLOW_MAX * 0.5 + 0.5, 0.0, 1.0);
-  vec2 scaled = u * 255.0;
-  vec2 hi = floor(scaled);
-  return vec4(hi.x / 255.0, scaled.x - hi.x, hi.y / 255.0, scaled.y - hi.y);
-}
-vec2 unpackFlow(vec4 p) {
-  return (vec2(p.r + p.g / 255.0, p.b + p.a / 255.0) - 0.5) * 2.0 * FLOW_MAX;
-}
-vec2 sampleFlowBilinear(sampler2D tex, vec2 uv) {
-  vec2 size = vec2(textureSize(tex, 0));
-  vec2 coord = uv * size - 0.5;
-  vec2 base = floor(coord);
-  vec2 f = coord - base;
-  ivec2 maxIdx = ivec2(size) - ivec2(1);
-  ivec2 p00 = clamp(ivec2(base), ivec2(0), maxIdx);
-  ivec2 p10 = clamp(p00 + ivec2(1, 0), ivec2(0), maxIdx);
-  ivec2 p01 = clamp(p00 + ivec2(0, 1), ivec2(0), maxIdx);
-  ivec2 p11 = clamp(p00 + ivec2(1, 1), ivec2(0), maxIdx);
-  return mix(
-    mix(unpackFlow(texelFetch(tex, p00, 0)), unpackFlow(texelFetch(tex, p10, 0)), f.x),
-    mix(unpackFlow(texelFetch(tex, p01, 0)), unpackFlow(texelFetch(tex, p11, 0)), f.x),
-    f.y
-  );
-}`;
-
-    const DOWNSAMPLE_FRAG = `#version 300 es
-precision highp float;
-in vec2 vUv;
-out vec4 fragColor;
-uniform sampler2D uTex;
-uniform vec2 uTexelSize;
-void main() {
-  vec2 o = uTexelSize * 0.5;
-  vec3 rgb = (
-    texture(uTex, clamp(vUv + vec2(-o.x, -o.y), 0.0, 1.0)).rgb +
-    texture(uTex, clamp(vUv + vec2( o.x, -o.y), 0.0, 1.0)).rgb +
-    texture(uTex, clamp(vUv + vec2(-o.x,  o.y), 0.0, 1.0)).rgb +
-    texture(uTex, clamp(vUv + vec2( o.x,  o.y), 0.0, 1.0)).rgb
-  ) * 0.25;
-  fragColor = vec4(rgb, dot(rgb, vec3(0.299, 0.587, 0.114)));
-}`;
-
-    const DIFF_FRAG = `#version 300 es
-precision highp float;
-in vec2 vUv;
-out vec4 fragColor;
-uniform sampler2D uPrev;
-uniform sampler2D uCurr;
-uniform vec2 uGridSize;
-void main() {
-  vec2 cellSize = 1.0 / uGridSize;
-  vec2 base = vUv - cellSize * 0.5;
-  float acc = 0.0;
-  for (int y = 0; y < 4; y++) {
-    for (int x = 0; x < 4; x++) {
-      vec2 p = clamp(base + (vec2(float(x), float(y)) + 0.5) * (cellSize * 0.25), 0.0, 1.0);
-      acc += dot(abs(texture(uPrev, p).rgb - texture(uCurr, p).rgb), vec3(0.333333));
-    }
-  }
-  float mad = acc / 16.0;
-  fragColor = vec4(mad, mad, mad, 1.0);
-}`;
-
-    const BLOCK_MATCH_FRAG = `#version 300 es
-precision highp float;
-in vec2 vUv;
-out vec4 fragColor;
-uniform sampler2D uPrev;
-uniform sampler2D uCurr;
-uniform sampler2D uCoarseFlow;
-uniform vec2 uTexelSize;
-uniform vec2 uCoarseTexelSize;
-uniform int uHasCoarse;
-uniform int uRadius;
-uniform int uSubpixel;
-${FLOW_PACK_GLSL}
-float patchCost(vec2 uv, vec2 halfVec) {
-  float cost = 0.0;
-  vec2 p0 = uv - halfVec;
-  vec2 p1 = uv + halfVec;
-  float oob = 0.0;
-  if (p0.x < 0.0 || p0.x > 1.0 || p0.y < 0.0 || p0.y > 1.0) oob += 0.35;
-  if (p1.x < 0.0 || p1.x > 1.0 || p1.y < 0.0 || p1.y > 1.0) oob += 0.35;
-  for (int dy = -1; dy <= 1; dy++) {
-    for (int dx = -1; dx <= 1; dx++) {
-      vec2 off = vec2(float(dx), float(dy)) * uTexelSize;
-      vec4 a = texture(uPrev, clamp(p0 + off, 0.0, 1.0));
-      vec4 b = texture(uCurr, clamp(p1 + off, 0.0, 1.0));
-      float w = (dx == 0 && dy == 0) ? 2.0 : 1.0;
-      cost += w * (dot(abs(a.rgb - b.rgb), vec3(0.35, 0.45, 0.20)) + abs(a.a - b.a) * 0.75);
-    }
-  }
-  return cost * 0.1 + oob;
-}
-void main() {
-  vec2 seed = vec2(0.0);
-  float bestCost = patchCost(vUv, vec2(0.0));
-  vec2 bestHalf = vec2(0.0);
-  if (uHasCoarse == 1) {
-    vec2 candidates[5];
-    candidates[0] = sampleFlowBilinear(uCoarseFlow, vUv) * 0.5;
-    candidates[1] = sampleFlowBilinear(uCoarseFlow, clamp(vUv + vec2( uCoarseTexelSize.x, 0.0), 0.0, 1.0)) * 0.5;
-    candidates[2] = sampleFlowBilinear(uCoarseFlow, clamp(vUv + vec2(-uCoarseTexelSize.x, 0.0), 0.0, 1.0)) * 0.5;
-    candidates[3] = sampleFlowBilinear(uCoarseFlow, clamp(vUv + vec2(0.0,  uCoarseTexelSize.y), 0.0, 1.0)) * 0.5;
-    candidates[4] = sampleFlowBilinear(uCoarseFlow, clamp(vUv + vec2(0.0, -uCoarseTexelSize.y), 0.0, 1.0)) * 0.5;
-    for (int i = 0; i < 5; i++) {
-      vec2 cand = clamp(candidates[i], vec2(-FLOW_MAX * 0.5), vec2(FLOW_MAX * 0.5));
-      float c = patchCost(vUv, cand) + length(cand) * 0.06;
-      if (c < bestCost) { bestCost = c; bestHalf = cand; }
-    }
-    seed = bestHalf;
-  }
-  int R = uRadius;
-  for (int y = -3; y <= 3; y++) {
-    if (abs(y) > R) continue;
-    for (int x = -3; x <= 3; x++) {
-      if (abs(x) > R || (x == 0 && y == 0)) continue;
-      vec2 d = seed + vec2(float(x), float(y)) * uTexelSize;
-      if (abs(d.x) > FLOW_MAX * 0.5 || abs(d.y) > FLOW_MAX * 0.5) continue;
-      float c = patchCost(vUv, d) + length(d) * (uHasCoarse == 1 ? 0.07 : 0.14);
-      if (c < bestCost) { bestCost = c; bestHalf = d; }
-    }
-  }
-  if (uSubpixel == 1) {
-    vec2 subBase = bestHalf;
-    vec2 dirs[4];
-    dirs[0] = vec2( 0.5, 0.0) * uTexelSize;
-    dirs[1] = vec2(-0.5, 0.0) * uTexelSize;
-    dirs[2] = vec2(0.0,  0.5) * uTexelSize;
-    dirs[3] = vec2(0.0, -0.5) * uTexelSize;
-    for (int i = 0; i < 4; i++) {
-      vec2 d = clamp(subBase + dirs[i], vec2(-FLOW_MAX * 0.5), vec2(FLOW_MAX * 0.5));
-      float c = patchCost(vUv, d) + length(d) * 0.07;
-      if (c < bestCost) { bestCost = c; bestHalf = d; }
-    }
-  }
-  fragColor = packFlow(bestHalf * 2.0);
-}`;
-
-    const SMOOTH_FLOW_FRAG = `#version 300 es
-precision highp float;
-in vec2 vUv;
-out vec4 fragColor;
-uniform sampler2D uFlow;
-uniform sampler2D uGuide;
-uniform vec2 uTexelSize;
-${FLOW_PACK_GLSL}
-void main() {
-  vec2 centerV = unpackFlow(texture(uFlow, vUv));
-  vec3 centerC = texture(uGuide, vUv).rgb;
-  vec2 sumV = centerV * 1.5;
-  float sumW = 1.5;
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      if (x == 0 && y == 0) continue;
-      vec2 uv = clamp(vUv + vec2(float(x), float(y)) * uTexelSize, 0.0, 1.0);
-      vec2 nv = unpackFlow(texture(uFlow, uv));
-      vec3 nc = texture(uGuide, uv).rgb;
-      float wSpatial = (x == 0 || y == 0) ? 1.0 : 0.7;
-      float wColor = exp(-length(nc - centerC) * 6.5);
-      float wVec = exp(-(length(nv - centerV) / FLOW_MAX) * 3.8);
-      float w = wSpatial * (0.25 + 0.75 * wColor) * (0.2 + 0.8 * wVec);
-      sumV += nv * w;
-      sumW += w;
-    }
-  }
-  fragColor = packFlow(sumV / max(sumW, 0.0001));
-}`;
-
-    const SYNTH_FRAG = `#version 300 es
-precision highp float;
-in vec2 vUv;
-out vec4 fragColor;
-uniform sampler2D uPrev;
-uniform sampler2D uCurr;
-uniform sampler2D uFlow;
-uniform float uAlpha;
-uniform int uMode;
-uniform int uSceneCut;
-uniform float uStrength;
-uniform float uMasking;
-uniform int uSplitEnabled;
-uniform float uSplitPos;
-uniform vec2 uViewportSize;
-${FLOW_PACK_GLSL}
-vec3 hsv2rgb(vec3 c) {
-  vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
-  vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
-  return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
-}
-float segmentDist(vec2 p, vec2 a, vec2 b) {
-  vec2 pa = p - a, ba = b - a;
-  return length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0));
-}
-vec3 renderVectors(vec2 uv) {
-  vec3 base = texture(uCurr, uv).rgb;
-  float luma = dot(base, vec3(0.299, 0.587, 0.114));
-  vec3 dimmed = mix(vec3(luma), base, 0.35) * 0.42;
-  vec2 v = sampleFlowBilinear(uFlow, uv);
-  float mag = clamp(length(v) / (FLOW_MAX * 0.32), 0.0, 1.0);
-  vec3 col = mix(dimmed, hsv2rgb(vec3(atan(v.y, v.x) / 6.2831853 + 0.5, 0.78, 1.0)), mag * 0.46);
-  float cellPx = clamp(floor(min(uViewportSize.x, uViewportSize.y) / 19.0), 24.0, 42.0);
-  vec2 fragPx = uv * uViewportSize;
-  vec2 cellCenterPx = (floor(fragPx / cellPx) + 0.5) * cellPx;
-  vec2 cellV = sampleFlowBilinear(uFlow, cellCenterPx / uViewportSize);
-  vec2 vecPx = cellV * uViewportSize;
-  float vecLen = length(vecPx);
-  if (vecLen > 1.2) {
-    vec2 dir = vecPx / vecLen;
-    float drawnLen = min(vecLen * 0.75, cellPx * 0.44);
-    vec2 local = fragPx - cellCenterPx;
-    vec2 tail = -dir * (drawnLen * 0.42), tip = dir * (drawnLen * 0.58);
-    vec2 perp = vec2(-dir.y, dir.x);
-    float headLen = clamp(drawnLen * 0.38, 3.0, 6.0);
-    float d = min(segmentDist(local, tail, tip), min(segmentDist(local, tip, tip - dir * headLen + perp * (headLen * 0.58)), segmentDist(local, tip, tip - dir * headLen - perp * (headLen * 0.58))));
-    vec3 arrowCol = mix(vec3(0.95, 0.96, 0.98), hsv2rgb(vec3(atan(cellV.y, cellV.x) / 6.2831853 + 0.5, 0.55, 1.0)), 0.35);
-    col = mix(col, arrowCol, (1.0 - smoothstep(0.75, 1.75, d)) * clamp(0.45 + vecLen * 0.08, 0.45, 0.95));
-  } else {
-    col = mix(col, vec3(0.62, 0.66, 0.72), (1.0 - smoothstep(0.6, 1.4, length(fragPx - cellCenterPx))) * 0.35);
-  }
-  return col;
-}
-vec3 synthesizeFlow(vec2 uv, float t) {
-  if (uSceneCut == 1) return (t < 0.5) ? texture(uPrev, uv).rgb : texture(uCurr, uv).rgb;
-  float effT = mix(1.0, t, uStrength);
-  vec2 v = sampleFlowBilinear(uFlow, uv) * uStrength;
-  vec2 p0 = uv - v * effT, p1 = uv + v * (1.0 - effT);
-  vec3 c0 = texture(uPrev, clamp(p0, 0.0, 1.0)).rgb;
-  vec3 c1 = texture(uCurr, clamp(p1, 0.0, 1.0)).rgb;
-  vec3 flowRgb = mix(c0, c1, effT);
-  vec3 blendRgb = mix(texture(uPrev, uv).rgb, texture(uCurr, uv).rgb, effT);
-  float oob = (p0.x < 0.0 || p0.x > 1.0 || p0.y < 0.0 || p0.y > 1.0 || p1.x < 0.0 || p1.x > 1.0 || p1.y < 0.0 || p1.y > 1.0) ? 1.0 : 0.0;
-  float badness = smoothstep(mix(0.65, 0.14, uMasking), mix(1.25, 0.42, uMasking), length(c0 - c1));
-  float trust = 1.0 - max(badness, oob * 0.65) * clamp(uMasking * 1.15, 0.0, 1.0);
-  return mix(blendRgb, flowRgb, clamp(trust, 0.0, 1.0));
-}
-void main() {
-  if (uSplitEnabled == 1 && vUv.x < uSplitPos) { fragColor = vec4(texture(uCurr, vUv).rgb, 1.0); return; }
-  vec3 col;
-  if (uMode == 0) col = texture(uCurr, vUv).rgb;
-  else if (uMode == 1) {
-    float effT = mix(1.0, uAlpha, uStrength);
-    col = (uSceneCut == 1) ? ((uAlpha < 0.5) ? texture(uPrev, vUv).rgb : texture(uCurr, vUv).rgb) : mix(texture(uPrev, vUv).rgb, texture(uCurr, vUv).rgb, effT);
-  } else if (uMode == 3) col = (uSceneCut == 1) ? texture(uCurr, vUv).rgb : renderVectors(vUv);
-  else col = synthesizeFlow(vUv, uAlpha);
-  fragColor = vec4(col, 1.0);
-}`;
-
-    function compileShader(gl, type, source) {
-      const s = gl.createShader(type);
-      gl.shaderSource(s, source);
-      gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'Shader compile error');
-      return s;
-    }
-    function createProgram(gl, vsSrc, fsSrc) {
-      const vs = compileShader(gl, gl.VERTEX_SHADER, vsSrc);
-      const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSrc);
-      const p = gl.createProgram();
-      gl.attachShader(p, vs); gl.attachShader(p, fs); gl.linkProgram(p);
-      gl.deleteShader(vs); gl.deleteShader(fs);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'Link error');
-      return p;
-    }
-    function createTexture(gl, w, h, filter) {
-      const tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-      if (w > 0 && h > 0) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      return tex;
-    }
-    function createTarget(gl, w, h, filter) {
-      const tex = createTexture(gl, w, h, filter);
-      const fbo = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      return { tex, fbo, width: w, height: h };
-    }
-    function deleteTarget(gl, t) {
-      if (!t) return;
-      if (t.fbo) gl.deleteFramebuffer(t.fbo);
-      if (t.tex) gl.deleteTexture(t.tex);
-    }
-
-    class OpticalFlowEngine {
-      constructor(canvas) {
-        this.canvas = canvas;
-        this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-        if (!this.gl) throw new Error('WEBGL2_UNAVAILABLE');
-        const gl = this.gl;
-        this.vao = gl.createVertexArray();
-        this.programs = {
-          downsample: createProgram(gl, VERT_SRC, DOWNSAMPLE_FRAG),
-          diff: createProgram(gl, VERT_SRC, DIFF_FRAG),
-          match: createProgram(gl, VERT_SRC, BLOCK_MATCH_FRAG),
-          smooth: createProgram(gl, VERT_SRC, SMOOTH_FLOW_FRAG),
-          synth: createProgram(gl, VERT_SRC, SYNTH_FRAG)
-        };
-        this.u = {
-          down: { tex: gl.getUniformLocation(this.programs.downsample, 'uTex'), texelSize: gl.getUniformLocation(this.programs.downsample, 'uTexelSize') },
-          diff: { prev: gl.getUniformLocation(this.programs.diff, 'uPrev'), curr: gl.getUniformLocation(this.programs.diff, 'uCurr'), gridSize: gl.getUniformLocation(this.programs.diff, 'uGridSize') },
-          match: {
-            prev: gl.getUniformLocation(this.programs.match, 'uPrev'), curr: gl.getUniformLocation(this.programs.match, 'uCurr'),
-            coarseFlow: gl.getUniformLocation(this.programs.match, 'uCoarseFlow'), texelSize: gl.getUniformLocation(this.programs.match, 'uTexelSize'),
-            coarseTexelSize: gl.getUniformLocation(this.programs.match, 'uCoarseTexelSize'), hasCoarse: gl.getUniformLocation(this.programs.match, 'uHasCoarse'),
-            radius: gl.getUniformLocation(this.programs.match, 'uRadius'), subpixel: gl.getUniformLocation(this.programs.match, 'uSubpixel')
-          },
-          smooth: { flow: gl.getUniformLocation(this.programs.smooth, 'uFlow'), guide: gl.getUniformLocation(this.programs.smooth, 'uGuide'), texelSize: gl.getUniformLocation(this.programs.smooth, 'uTexelSize') },
-          synth: {
-            prev: gl.getUniformLocation(this.programs.synth, 'uPrev'), curr: gl.getUniformLocation(this.programs.synth, 'uCurr'),
-            flow: gl.getUniformLocation(this.programs.synth, 'uFlow'), alpha: gl.getUniformLocation(this.programs.synth, 'uAlpha'),
-            mode: gl.getUniformLocation(this.programs.synth, 'uMode'), sceneCut: gl.getUniformLocation(this.programs.synth, 'uSceneCut'),
-            strength: gl.getUniformLocation(this.programs.synth, 'uStrength'), masking: gl.getUniformLocation(this.programs.synth, 'uMasking'),
-            splitEnabled: gl.getUniformLocation(this.programs.synth, 'uSplitEnabled'), splitPos: gl.getUniformLocation(this.programs.synth, 'uSplitPos'),
-            viewportSize: gl.getUniformLocation(this.programs.synth, 'uViewportSize')
-          }
-        };
-        this.texPrev = createTexture(gl, 2, 2, gl.LINEAR);
-        this.texCurr = createTexture(gl, 2, 2, gl.LINEAR);
-        this.texStage = createTexture(gl, 2, 2, gl.LINEAR);
-        this.diffW = 16; this.diffH = 9;
-        this.diffTarget = createTarget(gl, this.diffW, this.diffH, gl.NEAREST);
-        this.diffBuffer = new Uint8Array(this.diffW * this.diffH * 4);
-        this.prevPyramid = []; this.currPyramid = []; this.flowPyramid = [];
-        this.flowSmoothA = null; this.flowSmoothB = null; this.activeFlowTex = null;
-        this.sourceWidth = 1280; this.sourceHeight = 720; this.flowWidth = 160; this.flowHeight = 90;
-        this.quality = 'balanced'; this.hasFrames = false; this.lastFlowMs = 0; this.isSceneCut = false;
-        this.rendererName = this._detectRenderer();
-        this._rebuildPyramids();
-      }
-      _detectRenderer() {
-        try {
-          const ext = this.gl.getExtension('WEBGL_debug_renderer_info');
-          if (ext) {
-            const raw = String(this.gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
-            if (raw.includes('SwiftShader')) return 'SwiftShader';
-            if (raw.includes('Apple')) return 'Apple GPU';
-            if (raw.includes('NVIDIA')) return 'NVIDIA';
-            if (raw.includes('AMD') || raw.includes('Radeon')) return 'AMD';
-            if (raw.includes('Intel')) return 'Intel GPU';
-          }
-        } catch {}
-        return 'WebGL2';
-      }
-      _disposePyramids() {
-        const gl = this.gl;
-        for (const t of this.prevPyramid) deleteTarget(gl, t);
-        for (const t of this.currPyramid) deleteTarget(gl, t);
-        for (const t of this.flowPyramid) deleteTarget(gl, t);
-        deleteTarget(gl, this.flowSmoothA); deleteTarget(gl, this.flowSmoothB);
-        this.prevPyramid = []; this.currPyramid = []; this.flowPyramid = [];
-        this.flowSmoothA = null; this.flowSmoothB = null;
-      }
-      _rebuildPyramids() {
-        const gl = this.gl;
-        this._disposePyramids();
-        const preset = QUALITY_PRESETS[this.quality] || QUALITY_PRESETS.balanced;
-        const aspect = Math.max(0.25, Math.min(4, this.sourceWidth / Math.max(1, this.sourceHeight)));
-        let w = aspect >= 1 ? preset.baseMaxDim : Math.max(24, Math.round(preset.baseMaxDim * aspect));
-        let h = aspect >= 1 ? Math.max(24, Math.round(w / aspect)) : preset.baseMaxDim;
-        w = Math.max(32, w + (w % 2)); h = Math.max(24, h + (h % 2));
-        this.flowWidth = w; this.flowHeight = h;
-        for (let i = 0; i < preset.levels; i++) {
-          const lw = Math.max(16, Math.round(w / Math.pow(2, i)));
-          const lh = Math.max(12, Math.round(h / Math.pow(2, i)));
-          this.prevPyramid.push(createTarget(gl, lw, lh, gl.LINEAR));
-          this.currPyramid.push(createTarget(gl, lw, lh, gl.LINEAR));
-          this.flowPyramid.push(createTarget(gl, lw, lh, gl.NEAREST));
-        }
-        this.flowSmoothA = createTarget(gl, w, h, gl.NEAREST);
-        this.flowSmoothB = createTarget(gl, w, h, gl.NEAREST);
-        this.activeFlowTex = this.flowSmoothA.tex;
-      }
-      setQuality(q) {
-        if (!QUALITY_PRESETS[q] || q === this.quality) return;
-        this.quality = q; this._rebuildPyramids();
-        if (this.hasFrames) {
-          this._buildFramePyramid(this.texPrev, this.prevPyramid);
-          this._buildFramePyramid(this.texCurr, this.currPyramid);
-          this._computeFlow();
-        }
-      }
-      getFlowDimensions() { return { width: this.flowWidth, height: this.flowHeight }; }
-      resizeCanvas(dw, dh) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const aspect = this.sourceWidth / Math.max(1, this.sourceHeight);
-        let cw = Math.max(1, dw), ch = Math.max(1, dh);
-        if (cw / ch > aspect) cw = Math.max(1, ch * aspect); else ch = Math.max(1, cw / aspect);
-        this.canvas.style.width = cw + 'px'; this.canvas.style.height = ch + 'px';
-        const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
-        if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-      }
-      _upload(tex, source) {
-        const gl = this.gl;
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      }
-      _buildFramePyramid(srcTex, pyr) {
-        const gl = this.gl;
-        gl.useProgram(this.programs.downsample); gl.bindVertexArray(this.vao); gl.uniform1i(this.u.down.tex, 0);
-        let inTex = srcTex, inW = this.sourceWidth, inH = this.sourceHeight;
-        for (const target of pyr) {
-          gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo); gl.viewport(0, 0, target.width, target.height);
-          gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, inTex);
-          gl.uniform2f(this.u.down.texelSize, 1 / inW, 1 / inH);
-          gl.drawArrays(gl.TRIANGLES, 0, 3);
-          inTex = target.tex; inW = target.width; inH = target.height;
-        }
-      }
-      _measureMad(texA, texB) {
-        const gl = this.gl;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, this.diffTarget.fbo); gl.viewport(0, 0, this.diffW, this.diffH);
-        gl.useProgram(this.programs.diff); gl.bindVertexArray(this.vao);
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texA); gl.uniform1i(this.u.diff.prev, 0);
-        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texB); gl.uniform1i(this.u.diff.curr, 1);
-        gl.uniform2f(this.u.diff.gridSize, this.diffW, this.diffH);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.readPixels(0, 0, this.diffW, this.diffH, gl.RGBA, gl.UNSIGNED_BYTE, this.diffBuffer);
-        let sum = 0; const total = this.diffW * this.diffH;
-        for (let i = 0; i < total; i++) sum += this.diffBuffer[i * 4];
-        return sum / (total * 255);
-      }
-      _computeFlow() {
-        const t0 = performance.now(), gl = this.gl;
-        const preset = QUALITY_PRESETS[this.quality] || QUALITY_PRESETS.balanced;
-        const levels = this.flowPyramid.length;
-        gl.bindVertexArray(this.vao); gl.useProgram(this.programs.match);
-        gl.uniform1i(this.u.match.prev, 0); gl.uniform1i(this.u.match.curr, 1); gl.uniform1i(this.u.match.coarseFlow, 2);
-        for (let i = levels - 1; i >= 0; i--) {
-          const prevLvl = this.prevPyramid[i], currLvl = this.currPyramid[i], outFlow = this.flowPyramid[i];
-          const isCoarsest = i === levels - 1, isFinest = i === 0;
-          gl.bindFramebuffer(gl.FRAMEBUFFER, outFlow.fbo); gl.viewport(0, 0, outFlow.width, outFlow.height);
-          gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, prevLvl.tex);
-          gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, currLvl.tex);
-          if (!isCoarsest) {
-            const coarse = this.flowPyramid[i + 1];
-            gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, coarse.tex);
-            gl.uniform1i(this.u.match.hasCoarse, 1); gl.uniform2f(this.u.match.coarseTexelSize, 1 / coarse.width, 1 / coarse.height);
-          } else {
-            gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.flowSmoothA.tex);
-            gl.uniform1i(this.u.match.hasCoarse, 0); gl.uniform2f(this.u.match.coarseTexelSize, 0, 0);
-          }
-          gl.uniform2f(this.u.match.texelSize, 1 / prevLvl.width, 1 / prevLvl.height);
-          gl.uniform1i(this.u.match.radius, isCoarsest ? preset.coarseRadius : preset.refineRadius);
-          gl.uniform1i(this.u.match.subpixel, isFinest && preset.subpixel ? 1 : 0);
-          gl.drawArrays(gl.TRIANGLES, 0, 3);
-        }
-        gl.useProgram(this.programs.smooth);
-        gl.uniform1i(this.u.smooth.flow, 0); gl.uniform1i(this.u.smooth.guide, 1);
-        gl.uniform2f(this.u.smooth.texelSize, 1 / this.flowWidth, 1 / this.flowHeight);
-        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.currPyramid[0].tex);
-        let readTex = this.flowPyramid[0].tex, writeTarget = this.flowSmoothA;
-        for (let p = 0; p < preset.smoothPasses; p++) {
-          gl.bindFramebuffer(gl.FRAMEBUFFER, writeTarget.fbo); gl.viewport(0, 0, writeTarget.width, writeTarget.height);
-          gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, readTex);
-          gl.drawArrays(gl.TRIANGLES, 0, 3);
-          readTex = writeTarget.tex;
-          writeTarget = writeTarget === this.flowSmoothA ? this.flowSmoothB : this.flowSmoothA;
-        }
-        this.activeFlowTex = readTex;
-        this.lastFlowMs = performance.now() - t0;
-      }
-      ingestFrame(source, width, height, opts) {
-        if (!width || !height) return { accepted: false, isDuplicate: false, isSceneCut: false, flowMs: 0 };
-        const sizeChanged = width !== this.sourceWidth || height !== this.sourceHeight;
-        if (sizeChanged) { this.sourceWidth = width; this.sourceHeight = height; this._rebuildPyramids(); }
-        if (opts.reset || !this.hasFrames || sizeChanged) {
-          this._upload(this.texPrev, source); this._upload(this.texCurr, source);
-          this._buildFramePyramid(this.texPrev, this.prevPyramid);
-          this._buildFramePyramid(this.texCurr, this.currPyramid);
-          this._computeFlow(); this.hasFrames = true; this.isSceneCut = false;
-          return { accepted: true, isDuplicate: false, isSceneCut: false, flowMs: this.lastFlowMs };
-        }
-        this._upload(this.texStage, source);
-        const mad = this._measureMad(this.texCurr, this.texStage);
-        if (opts.dedupEnabled && mad < 0.0032) return { accepted: false, isDuplicate: true, isSceneCut: false, flowMs: 0 };
-        const oldPrev = this.texPrev, oldCurr = this.texCurr;
-        this.texPrev = oldCurr; this.texCurr = this.texStage; this.texStage = oldPrev;
-        const oldPrevPyr = this.prevPyramid;
-        this.prevPyramid = this.currPyramid; this.currPyramid = oldPrevPyr;
-        this._buildFramePyramid(this.texCurr, this.currPyramid);
-        const isSceneCut = mad >= opts.sceneCutThreshold;
-        this.isSceneCut = isSceneCut;
-        if (!isSceneCut) this._computeFlow(); else this.lastFlowMs = 0;
-        return { accepted: true, isDuplicate: false, isSceneCut, flowMs: this.lastFlowMs };
-      }
-      render(p) {
-        if (!this.hasFrames) return;
-        const gl = this.gl;
-        const map = { original: 0, blend: 1, flow: 2, vectors: 3 };
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-        gl.useProgram(this.programs.synth); gl.bindVertexArray(this.vao);
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texPrev); gl.uniform1i(this.u.synth.prev, 0);
-        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.texCurr); gl.uniform1i(this.u.synth.curr, 1);
-        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.activeFlowTex); gl.uniform1i(this.u.synth.flow, 2);
-        gl.uniform1f(this.u.synth.alpha, Math.max(0, Math.min(1, p.alpha)));
-        gl.uniform1i(this.u.synth.mode, map[p.mode] ?? 2);
-        gl.uniform1i(this.u.synth.sceneCut, this.isSceneCut ? 1 : 0);
-        gl.uniform1f(this.u.synth.strength, p.strength);
-        gl.uniform1f(this.u.synth.masking, p.masking);
-        gl.uniform1i(this.u.synth.splitEnabled, p.splitEnabled ? 1 : 0);
-        gl.uniform1f(this.u.synth.splitPos, p.splitPos);
-        gl.uniform2f(this.u.synth.viewportSize, this.canvas.width, this.canvas.height);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      }
-      captureSnapshotDataUrl() { return this.canvas.toDataURL('image/png'); }
-    }
-
-    // --- Built-in Motion Calibration Reel ---
-    class DemoReelSource {
-      constructor() {
-        this.width = 1280; this.height = 720; this.duration = 13.0;
-        this.sourceFps = 24; this.sceneMode = 'auto'; this.currentTime = 0; this.lastRenderedFrameIndex = -1;
-        this.canvas = document.createElement('canvas'); this.canvas.width = this.width; this.canvas.height = this.height;
-        this.ctx = this.canvas.getContext('2d', { alpha: false });
-        this.farRidge = this._buildRidge(28, 390, 62, 11);
-        this.midRidge = this._buildRidge(24, 465, 48, 29);
-        this.buildings = this._buildBuildings();
-        this.stars = Array.from({ length: 52 }, (_, i) => ({
-          x: this._rand(i * 1.9 + 3) * this.width, y: this._rand(i * 4.3 + 11) * 290,
-          r: 0.7 + this._rand(i * 7.1 + 5) * 1.4, a: 0.25 + this._rand(i * 9.7 + 23) * 0.55
-        }));
-      }
-      _rand(seed) { const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453123; return x - Math.floor(x); }
-      _buildRidge(count, baseY, amp, off) {
-        return Array.from({ length: count + 1 }, (_, i) => ({
-          u: i / count, y: baseY - (Math.sin(i * 0.9 + off) * 0.5 + 0.5) * amp * (0.45 + this._rand(i + off) * 0.85)
-        }));
-      }
-      _buildBuildings() {
-        const list = []; let x = 0, i = 0;
-        while (x < 1600) {
-          const w = 52 + Math.round(this._rand(i * 3.1 + 7) * 78);
-          const h = 95 + Math.round(this._rand(i * 5.7 + 19) * 195);
-          list.push({ x, w, h, cols: Math.max(2, Math.floor((w - 16) / 14)), rows: Math.max(3, Math.floor((h - 24) / 20)), litSeed: i * 17.3 });
-          x += w + 12 + Math.round(this._rand(i * 2.3 + 41) * 34); i++;
-        }
-        return list;
-      }
-      setSourceFps(fps) { this.sourceFps = Math.max(6, Math.min(60, Number(fps) || 24)); this.lastRenderedFrameIndex = -1; }
-      setSceneMode(m) { this.sceneMode = m; this.lastRenderedFrameIndex = -1; }
-      seek(t) { this.currentTime = ((t % this.duration) + this.duration) % this.duration; this.lastRenderedFrameIndex = -1; }
-      sample(force) {
-        const idx = Math.floor(this.currentTime * this.sourceFps);
-        if (!force && idx === this.lastRenderedFrameIndex) return { isNewFrame: false };
-        this.lastRenderedFrameIndex = idx;
-        const t = (idx / this.sourceFps) % this.duration;
-        const usePend = this.sceneMode === 'pendulum' || (this.sceneMode === 'auto' && t >= this.duration * 0.5);
-        if (usePend) this._drawPendulum(t); else this._drawHorizon(t);
-        return { isNewFrame: true };
-      }
-      _drawHorizon(t) {
-        const ctx = this.ctx, W = this.width, H = this.height;
-        const sky = ctx.createLinearGradient(0, 0, 0, H);
-        sky.addColorStop(0, '#0d1522'); sky.addColorStop(0.42, '#172638'); sky.addColorStop(0.68, '#2d3b46');
-        sky.addColorStop(0.84, '#594a3f'); sky.addColorStop(1, '#161414');
-        ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-        for (const s of this.stars) {
-          ctx.fillStyle = `rgba(228,238,250,${s.a})`; ctx.beginPath();
-          ctx.arc(((s.x - t * 18) % W + W) % W, s.y, s.r, 0, Math.PI * 2); ctx.fill();
-        }
-        const sx = 890 - ((t * 14) % 140), sy = 238 + Math.sin(t * 0.55) * 8;
-        const halo = ctx.createRadialGradient(sx, sy, 12, sx, sy, 210);
-        halo.addColorStop(0, 'rgba(247,198,112,0.55)'); halo.addColorStop(0.35, 'rgba(235,162,82,0.16)'); halo.addColorStop(1, 'rgba(235,162,82,0)');
-        ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(sx, sy, 210, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#f9d48d'; ctx.beginPath(); ctx.arc(sx, sy, 42, 0, Math.PI * 2); ctx.fill();
-        this._drawRidge(this.farRidge, t * 48, '#1b2734', H);
-        this._drawRidge(this.midRidge, t * 105, '#131b24', H);
-        const scrollCity = t * 230, groundY = 588;
-        for (let copy = -1; copy <= 1; copy++) {
-          for (const b of this.buildings) {
-            const bx = b.x + copy * 1600 - (scrollCity % 1600);
-            if (bx + b.w < -40 || bx > W + 40) continue;
-            const by = groundY - b.h;
-            ctx.fillStyle = '#0e1319'; ctx.fillRect(bx, by, b.w, b.h);
-            ctx.fillStyle = 'rgba(244,196,118,0.16)'; ctx.fillRect(bx + b.w - 2, by, 2, b.h);
-            const stepX = (b.w - 20) / b.cols, stepY = (b.h - 28) / b.rows;
-            for (let r = 0; r < b.rows; r++) for (let c = 0; c < b.cols; c++) {
-              const lit = this._rand(b.litSeed + r * 11 + c * 3.7);
-              if (lit > 0.64) {
-                ctx.fillStyle = lit > 0.88 ? '#f0be67' : 'rgba(232,204,152,0.38)';
-                ctx.fillRect(bx + 11 + c * stepX, by + 15 + r * stepY, Math.max(4, stepX - 6), Math.max(6, stepY - 8));
-              }
-            }
-          }
-        }
-        ctx.fillStyle = '#0c0e11'; ctx.fillRect(0, groundY, W, H - groundY);
-        ctx.fillStyle = '#252a30'; ctx.fillRect(0, groundY, W, 2);
-        const podX = -260 + ((t % 3.2) / 3.2) * (W + 520), podY = groundY - 38;
-        const pg = ctx.createLinearGradient(podX - 180, podY, podX + 120, podY);
-        pg.addColorStop(0, 'rgba(229,169,60,0)'); pg.addColorStop(0.75, 'rgba(229,169,60,0.32)'); pg.addColorStop(1, 'rgba(255,226,168,0.85)');
-        ctx.fillStyle = pg; ctx.fillRect(podX - 180, podY + 16, 260, 4);
-        ctx.fillStyle = '#d9dfe6'; this._rr(podX, podY, 172, 28, 8); ctx.fill();
-        ctx.fillStyle = '#181c22'; this._rr(podX + 18, podY + 7, 134, 9, 3); ctx.fill();
-        ctx.fillStyle = '#e5a93c'; ctx.fillRect(podX + 158, podY + 14, 12, 6);
-        const cx = 270, cy = 225, ang = t * 1.9;
-        ctx.strokeStyle = 'rgba(232,238,246,0.14)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, 108, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = 'rgba(241,243,245,0.65)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ang) * 96, cy + Math.sin(ang) * 96); ctx.stroke();
-        const ox = cx + Math.cos(ang) * 108, oy = cy + Math.sin(ang) * 108;
-        const sg = ctx.createRadialGradient(ox - 8, oy - 8, 3, ox, oy, 24);
-        sg.addColorStop(0, '#fff4da'); sg.addColorStop(0.55, '#e5a93c'); sg.addColorStop(1, '#6f4812');
-        ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(ox, oy, 22, 0, Math.PI * 2); ctx.fill();
-        const ox2 = cx + Math.cos(-ang * 1.5 + 1.2) * 62, oy2 = cy + Math.sin(-ang * 1.5 + 1.2) * 62;
-        const sg2 = ctx.createRadialGradient(ox2 - 5, oy2 - 5, 2, ox2, oy2, 14);
-        sg2.addColorStop(0, '#f4f7fa'); sg2.addColorStop(1, '#4c5968');
-        ctx.fillStyle = sg2; ctx.beginPath(); ctx.arc(ox2, oy2, 13, 0, Math.PI * 2); ctx.fill();
-        this._ticker(t, '#101318', '#e5a93c', `SCENE 01 · ALPINE HORIZON PAN · ${this.sourceFps} FPS SOURCE`);
-      }
-      _drawPendulum(t) {
-        const ctx = this.ctx, W = this.width, H = this.height;
-        const bg = ctx.createLinearGradient(0, 0, 0, H);
-        bg.addColorStop(0, '#d8d4cc'); bg.addColorStop(0.7, '#c7c1b7'); bg.addColorStop(1, '#a9a296');
-        ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = 'rgba(255,252,246,0.24)';
-        const sh = (t * 140) % 220;
-        for (let x = -220; x < W + 220; x += 220) {
-          ctx.beginPath(); ctx.moveTo(x + sh, 0); ctx.lineTo(x + sh + 68, 0); ctx.lineTo(x + sh - 110, H); ctx.lineTo(x + sh - 178, H); ctx.closePath(); ctx.fill();
-        }
-        const s1 = (t * 255) % 190, s2 = (t * 215) % 190;
-        for (let i = -1; i < 9; i++) {
-          ctx.fillStyle = i % 2 === 0 ? '#1b1e23' : '#b8761c'; this._rr(i * 190 + s1, 152, 108, 42, 6); ctx.fill();
-          ctx.fillStyle = i % 2 === 0 ? '#313740' : '#f4f0e8'; this._rr(W - (i * 190 + s2), 236, 118, 38, 6); ctx.fill();
-        }
-        const pivots = [
-          { x: W * 0.34, y: 58, len: 392, phase: 0, speed: 2.35, color: '#17191d' },
-          { x: W * 0.66, y: 58, len: 360, phase: Math.PI * 0.65, speed: 2.85, color: '#b57214' }
-        ];
-        for (const p of pivots) {
-          const sw = Math.sin(t * p.speed + p.phase) * 0.66;
-          const bx = p.x + Math.sin(sw) * p.len, by = p.y + Math.cos(sw) * p.len;
-          ctx.fillStyle = 'rgba(28,24,18,0.16)'; ctx.beginPath(); ctx.ellipse(bx, 560, 44, 11, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = 'rgba(28,30,34,0.72)'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(bx, by); ctx.stroke();
-          ctx.fillStyle = '#17191d'; ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(bx, by, 40, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(bx, by, 26, -Math.PI * 0.85, -Math.PI * 0.15); ctx.stroke();
-          ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(bx, by, 6, 0, Math.PI * 2); ctx.fill();
-        }
-        const px = W * 0.5 + Math.sin(t * 2.1) * 280, py = 516 - Math.abs(Math.sin(t * 3.8)) * 120;
-        ctx.fillStyle = '#17191d'; ctx.beginPath(); ctx.arc(px, py, 22, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#f2ede4'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(px, py, 12, 0, Math.PI * 2); ctx.stroke();
-        this._ticker(t, '#1d1f23', '#f0b850', `SCENE 02 · PENDULUM & OCCLUSION · ${this.sourceFps} FPS SOURCE`);
-      }
-      _drawRidge(pts, scrollPx, color, H) {
-        const ctx = this.ctx, W = this.width, off = ((scrollPx % W) + W) % W;
-        ctx.fillStyle = color;
-        for (let copy = -1; copy <= 1; copy++) {
-          ctx.beginPath(); const sx = copy * W - off; ctx.moveTo(sx, H);
-          for (const p of pts) ctx.lineTo(sx + p.u * W, p.y);
-          ctx.lineTo(sx + W, H); ctx.closePath(); ctx.fill();
-        }
-      }
-      _ticker(t, bg, ac, label) {
-        const ctx = this.ctx, W = this.width, barY = 612;
-        ctx.fillStyle = bg; ctx.fillRect(0, barY, W, 74);
-        ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(0, barY, W, 1);
-        const scroll = (t * 280) % 84;
-        for (let x = -84; x < W + 84; x += 84) {
-          ctx.fillStyle = ac; ctx.fillRect(x + scroll, barY + 12, 16, 22);
-          ctx.fillStyle = 'rgba(241,243,245,0.28)'; ctx.fillRect(x + scroll + 36, barY + 18, 28, 10);
-        }
-        ctx.font = '600 13px ui-monospace, Menlo, monospace';
-        ctx.fillStyle = 'rgba(241,243,245,0.72)';
-        const text = `${label}   ·   COMPARE LEFT (ORIGINAL) VS RIGHT (OPTICAL FLOW)   ·   `;
-        const tw = ctx.measureText(text).width;
-        for (let x = -((t * 110) % tw); x < W; x += tw) ctx.fillText(text, x, barY + 56);
-      }
-      _rr(x, y, w, h, r) {
-        const c = this.ctx;
-        c.beginPath(); c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
-        c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-        c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
-        c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.closePath();
-      }
-    }
-
-    // --- Player Orchestrator ---
-    function median(arr) {
-      if (!arr.length) return 1000 / 24;
-      const s = arr.slice().sort((a, b) => a - b), m = Math.floor(s.length / 2);
-      return s.length % 2 === 0 ? (s[m - 1] + s[m]) * 0.5 : s[m];
-    }
-
-    class SmoothFramePlayer {
-      constructor(canvas, video, cb) {
-        this.canvas = canvas; this.video = video; this.cb = cb || {};
-        this.flow = new OpticalFlowEngine(canvas);
-        this.demo = new DemoReelSource();
-        this.sourceType = 'demo'; this.objectUrl = null; this.mediaName = 'Motion Calibration Reel';
-        this.isPlaying = true; this.loopEnabled = true; this.playbackRate = 1.0;
-        this.mode = 'flow'; this.targetFps = '60'; this.strength = 1.0; this.masking = 0.55;
-        this.sceneCutThreshold = 0.18; this.dedupEnabled = true; this.splitEnabled = false; this.splitPos = 0.5;
-        this.rafId = null; this.rvfcId = null; this.lastRafNow = performance.now(); this.lastRenderNow = 0;
-        this.lastFrameArrivalNow = performance.now(); this.frameIntervalsMs = [1000 / 24];
-        this.estimatedPeriodMs = 1000 / 24; this.lastVideoMediaTime = -1; this.lastVideoCurrentTime = -1;
-        this.forceResetNext = true; this.outputRenderTimestamps = []; this.sourceFrameTimestamps = [];
-        this.frameTimeHistory = []; this.sceneCuts = 0; this.dupsSkipped = 0;
-        this.lastFlowMs = 0; this.lastRenderMs = 0; this.lastTelemetryEmit = 0; this.lastTimeEmit = 0;
-        this._bindVideo();
-      }
-      _bindVideo() {
-        this.video.addEventListener('loadedmetadata', () => {
-          this.cb.onMediaMeta?.({ name: this.mediaName, width: this.video.videoWidth, height: this.video.videoHeight, duration: this.video.duration || 0, sourceType: 'video' });
-          this._resizeToStage();
-        });
-        this.video.addEventListener('loadeddata', () => {
-          this.forceResetNext = true; this.lastVideoMediaTime = -1;
-          this._ingestVideo(true); this._renderImmediate(); this._scheduleRvfc();
-        });
-        this.video.addEventListener('seeked', () => {
-          this.forceResetNext = true; this.lastVideoMediaTime = -1;
-          this._ingestVideo(true); this._renderImmediate();
-        });
-        this.video.addEventListener('ended', () => {
-          if (this.sourceType === 'video' && this.loopEnabled) return;
-          if (this.cb.onEnded?.()) return;
-          this.isPlaying = false; this.cb.onPlayStateChange?.(false);
-        });
-        this.video.addEventListener('error', () => {
-          if (this.sourceType !== 'video') return;
-          this.cb.onError?.({ name: this.mediaName, message: this.video.error?.message || 'The browser could not decode this video format or codec.' });
-        });
-      }
-      start() {
-        this._loadDemoInit(); this._resizeToStage();
-        this.lastRafNow = performance.now(); this._loop(this.lastRafNow);
-      }
-      _loadDemoInit() {
-        if (this.demo.sample(true).isNewFrame) {
-          this.flow.ingestFrame(this.demo.canvas, this.demo.width, this.demo.height, { reset: true, dedupEnabled: false, sceneCutThreshold: this.sceneCutThreshold });
-          this.estimatedPeriodMs = 1000 / (this.demo.sourceFps * this.playbackRate);
-          this.frameIntervalsMs = [this.estimatedPeriodMs];
-          this.lastFrameArrivalNow = performance.now();
-        }
-        this.cb.onMediaMeta?.({ name: this.mediaName, width: this.demo.width, height: this.demo.height, duration: this.demo.duration, sourceType: 'demo' });
-      }
-      _resizeToStage() {
-        const p = this.canvas.parentElement;
-        if (p) this.flow.resizeCanvas(p.clientWidth, p.clientHeight);
-      }
-      handleResize() { this._resizeToStage(); this._renderImmediate(); }
-      getFlowDimensions() { return this.flow.getFlowDimensions(); }
-      getRendererName() { return this.flow.rendererName; }
-      setMode(m) { this.mode = m; this._renderImmediate(); }
-      setQuality(q) { this.flow.setQuality(q); this._renderImmediate(); this.cb.onFlowGridChange?.(this.flow.getFlowDimensions()); }
-      setTargetFps(t) { this.targetFps = t; }
-      setStrength(v) { this.strength = Number(v); this._renderImmediate(); }
-      setMasking(v) { this.masking = Number(v); this._renderImmediate(); }
-      setSceneCutThreshold(v) { this.sceneCutThreshold = Number(v); }
-      setDedupEnabled(b) { this.dedupEnabled = Boolean(b); }
-      setSplit(e, pos = this.splitPos) { this.splitEnabled = Boolean(e); this.splitPos = Math.max(0.05, Math.min(0.95, pos)); this._renderImmediate(); }
-      setSplitPos(pos) { this.splitPos = Math.max(0.05, Math.min(0.95, pos)); this._renderImmediate(); }
-      setPlaybackRate(r) {
-        this.playbackRate = Math.max(0.25, Math.min(2, Number(r) || 1));
-        this.video.playbackRate = this.playbackRate;
-        if (this.sourceType === 'demo') { this.estimatedPeriodMs = 1000 / (this.demo.sourceFps * this.playbackRate); this.frameIntervalsMs = [this.estimatedPeriodMs]; }
-      }
-      setDemoSourceFps(fps) {
-        this.demo.setSourceFps(fps);
-        this.estimatedPeriodMs = 1000 / (this.demo.sourceFps * this.playbackRate);
-        this.frameIntervalsMs = [this.estimatedPeriodMs];
-        this.forceResetNext = true; this.sceneCuts = 0; this.dupsSkipped = 0;
-        if (this.sourceType === 'demo') { this.demo.sample(true); this._recordFrame(this.demo.canvas, this.demo.width, this.demo.height, performance.now(), true); this._renderImmediate(); }
-      }
-      setDemoSceneMode(mode) {
-        this.demo.setSceneMode(mode); this.forceResetNext = true;
-        if (this.sourceType === 'demo') {
-          if (mode === 'pan') this.demo.seek(0.2);
-          if (mode === 'pendulum') this.demo.seek(this.demo.duration * 0.5 + 0.2);
-          this.demo.sample(true); this._recordFrame(this.demo.canvas, this.demo.width, this.demo.height, performance.now(), true); this._renderImmediate();
-        }
-      }
-      setVolume(v) { this.video.volume = Math.max(0, Math.min(1, Number(v))); if (this.video.volume > 0 && this.video.muted) this.video.muted = false; }
-      setMuted(m) { this.video.muted = Boolean(m); }
-      setLoop(b) { this.loopEnabled = Boolean(b); this.video.loop = this.loopEnabled; }
-      useDemoReel() {
-        this._cancelRvfc(); this.video.pause();
-        if (this.objectUrl) { URL.revokeObjectURL(this.objectUrl); this.objectUrl = null; }
-        this.video.removeAttribute('src'); this.video.load();
-        this.sourceType = 'demo'; this.mediaName = 'Motion Calibration Reel';
-        this.sceneCuts = 0; this.dupsSkipped = 0; this.sourceFrameTimestamps = []; this.outputRenderTimestamps = [];
-        this.forceResetNext = true; this.isPlaying = true;
-        this._loadDemoInit(); this._resizeToStage();
-        this.cb.onPlayStateChange?.(true); this.cb.onSourceChange?.('demo'); this._renderImmediate();
-      }
-      loadVideoFile(file) {
-        if (!file) return;
-        this._cancelRvfc();
-        if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
-        this.objectUrl = URL.createObjectURL(file);
-        this.sourceType = 'video'; this.mediaName = file.name;
-        this.sceneCuts = 0; this.dupsSkipped = 0; this.sourceFrameTimestamps = []; this.outputRenderTimestamps = [];
-        this.frameIntervalsMs = [1000 / 24]; this.estimatedPeriodMs = 1000 / 24;
-        this.lastVideoMediaTime = -1; this.lastVideoCurrentTime = -1; this.forceResetNext = true;
-        this.video.src = this.objectUrl; this.video.playbackRate = this.playbackRate; this.video.loop = this.loopEnabled; this.video.load();
-        this.video.play().then(() => { this.isPlaying = true; this.cb.onPlayStateChange?.(true); }).catch(() => { this.isPlaying = false; this.cb.onPlayStateChange?.(false); });
-        this.cb.onSourceChange?.('video');
-      }
-      togglePlay() { if (this.isPlaying) this.pause(); else this.play(); }
-      play() {
-        this.isPlaying = true; this.lastRafNow = performance.now(); this.lastFrameArrivalNow = performance.now();
-        if (this.sourceType === 'video') this.video.play().catch(() => { this.isPlaying = false; this.cb.onPlayStateChange?.(false); });
-        this.cb.onPlayStateChange?.(this.isPlaying);
-      }
-      pause() { this.isPlaying = false; if (this.sourceType === 'video') this.video.pause(); this.cb.onPlayStateChange?.(false); this._renderImmediate(); }
-      seek(sec) {
-        if (this.sourceType === 'demo') {
-          this.demo.seek(sec); this.demo.sample(true);
-          this._recordFrame(this.demo.canvas, this.demo.width, this.demo.height, performance.now(), true);
-          this.cb.onTimeUpdate?.(this.demo.currentTime, this.demo.duration); this._renderImmediate();
-        } else if (this.video.duration) {
-          const c = Math.max(0, Math.min(this.video.duration, sec));
-          this.video.currentTime = c; this.cb.onTimeUpdate?.(c, this.video.duration);
-        }
-      }
-      stepFrame(dir) {
-        this.pause();
-        const fps = this.sourceType === 'demo' ? this.demo.sourceFps : Math.max(12, Math.min(120, 1000 / Math.max(8, this.estimatedPeriodMs * this.playbackRate)));
-        this.seek(this.getCurrentTime() + (dir >= 0 ? 1 : -1) / fps);
-      }
-      getCurrentTime() { return this.sourceType === 'demo' ? this.demo.currentTime : (this.video.currentTime || 0); }
-      getDuration() { return this.sourceType === 'demo' ? this.demo.duration : (this.video.duration || 0); }
-      captureSnapshot() { return this.flow.captureSnapshotDataUrl(); }
-      _scheduleRvfc() {
-        if (typeof this.video.requestVideoFrameCallback !== 'function') return;
-        this._cancelRvfc();
-        const onFrame = (now, meta) => {
-          if (this.sourceType !== 'video') return;
-          if (meta.mediaTime !== this.lastVideoMediaTime) { this.lastVideoMediaTime = meta.mediaTime; this._ingestVideo(this.forceResetNext, now); }
-          this.rvfcId = this.video.requestVideoFrameCallback(onFrame);
-        };
-        this.rvfcId = this.video.requestVideoFrameCallback(onFrame);
-      }
-      _cancelRvfc() {
-        if (this.rvfcId !== null && typeof this.video.cancelVideoFrameCallback === 'function') { this.video.cancelVideoFrameCallback(this.rvfcId); this.rvfcId = null; }
-      }
-      _ingestVideo(force, now = performance.now()) {
-        if (this.video.readyState < 2 || !this.video.videoWidth || !this.video.videoHeight) return;
-        this._recordFrame(this.video, this.video.videoWidth, this.video.videoHeight, now, force);
-      }
-      _recordFrame(src, w, h, now, force) {
-        const res = this.flow.ingestFrame(src, w, h, { reset: force, dedupEnabled: this.sourceType === 'video' ? this.dedupEnabled : false, sceneCutThreshold: this.sceneCutThreshold });
-        if (force) this.forceResetNext = false;
-        if (res.isDuplicate) { this.dupsSkipped++; return; }
-        if (!res.accepted) return;
-        this.lastFlowMs = res.flowMs;
-        if (res.isSceneCut) this.sceneCuts++;
-        if (!force) {
-          const dt = now - this.lastFrameArrivalNow;
-          if (dt > 6 && dt < 260) {
-            this.frameIntervalsMs.push(dt);
-            if (this.frameIntervalsMs.length > 14) this.frameIntervalsMs.shift();
-            this.estimatedPeriodMs = median(this.frameIntervalsMs);
-          }
-        }
-        this.lastFrameArrivalNow = now;
-        this.sourceFrameTimestamps.push(now);
-        const cutoff = now - 1500;
-        while (this.sourceFrameTimestamps.length && this.sourceFrameTimestamps[0] < cutoff) this.sourceFrameTimestamps.shift();
-      }
-      _alpha(now) { return (!this.isPlaying || this.mode === 'original') ? 1 : Math.min(1, Math.max(0, now - this.lastFrameArrivalNow) / Math.max(8, this.estimatedPeriodMs)); }
-      _renderImmediate() {
-        this.flow.render({ alpha: this._alpha(performance.now()), mode: this.mode, strength: this.strength, masking: this.masking, splitEnabled: this.splitEnabled, splitPos: this.splitPos });
-      }
-      _shouldDraw(now, hasNew) {
-        if (this.mode === 'original' || this.targetFps === 'source') return hasNew;
-        if (this.targetFps === 'display') return true;
-        return (now - this.lastRenderNow) >= (1000 / (Number(this.targetFps) || 60)) - 2;
-      }
-      _measureRate(ts, now) { return ts.length < 2 ? 0 : ((ts.length - 1) / Math.max(250, now - ts[0])) * 1000; }
-      _loop(now) {
-        this.rafId = requestAnimationFrame((t) => this._loop(t));
-        const dtSec = Math.min(0.1, Math.max(0, (now - this.lastRafNow) / 1000));
-        this.lastRafNow = now;
-        let hasNew = false;
-        if (this.sourceType === 'demo') {
-          if (this.isPlaying) this.demo.currentTime = (this.demo.currentTime + dtSec * this.playbackRate) % this.demo.duration;
-          if (this.demo.sample(false).isNewFrame) { hasNew = true; this._recordFrame(this.demo.canvas, this.demo.width, this.demo.height, now, this.forceResetNext); }
-        } else if (typeof this.video.requestVideoFrameCallback !== 'function') {
-          if (this.video.currentTime !== this.lastVideoCurrentTime) { this.lastVideoCurrentTime = this.video.currentTime; hasNew = true; this._ingestVideo(this.forceResetNext, now); }
-        } else if (this.sourceFrameTimestamps.length && this.sourceFrameTimestamps[this.sourceFrameTimestamps.length - 1] >= this.lastRenderNow) hasNew = true;
-
-        if (this.isPlaying && this._shouldDraw(now, hasNew)) {
-          const prevNow = this.lastRenderNow, r0 = performance.now();
-          this.flow.render({ alpha: this._alpha(now), mode: this.mode, strength: this.strength, masking: this.masking, splitEnabled: this.splitEnabled, splitPos: this.splitPos });
-          const sub = performance.now() - r0, wall = prevNow > 0 ? Math.min(250, now - prevNow) : sub;
-          this.lastRenderMs = wall > 2 ? wall : sub; this.lastRenderNow = now;
-          this.outputRenderTimestamps.push(now);
-          const cut = now - 1500;
-          while (this.outputRenderTimestamps.length && this.outputRenderTimestamps[0] < cut) this.outputRenderTimestamps.shift();
-          this.frameTimeHistory.push(this.lastRenderMs);
-          if (this.frameTimeHistory.length > 52) this.frameTimeHistory.shift();
-        }
-        if (now - this.lastTimeEmit > 33) { this.lastTimeEmit = now; this.cb.onTimeUpdate?.(this.getCurrentTime(), this.getDuration()); }
-        if (now - this.lastTelemetryEmit > 170) {
-          this.lastTelemetryEmit = now;
-          const outFps = this._measureRate(this.outputRenderTimestamps, now);
-          const srcFps = this.sourceType === 'demo' ? this.demo.sourceFps * this.playbackRate : (this._measureRate(this.sourceFrameTimestamps, now) || 1000 / this.estimatedPeriodMs);
-          this.cb.onTelemetry?.({
-            outputFps: this.isPlaying ? outFps : 0,
-            sourceFps: this.isPlaying ? srcFps : (this.sourceType === 'demo' ? this.demo.sourceFps : srcFps),
-            frameMs: this.lastRenderMs, flowMs: this.lastFlowMs, sceneCuts: this.sceneCuts, dupsSkipped: this.dupsSkipped, history: this.frameTimeHistory
-          });
-        }
-      }
-    }
-
-    // --- UI Controller ---
-    const $ = (id) => document.getElementById(id);
-    const els = {
-      appShell: $('app-shell'), stageColumn: $('stage-column'), stageViewport: $('stage-viewport'),
-      glCanvas: $('gl-canvas'), video: $('video-element'), webglFallback: $('webgl-fallback'),
-      headerSourceName: $('header-source-name'), headerSourceMeta: $('header-source-meta'),
-      fileInput: $('file-input'), subInput: $('sub-input'), btnOpenFile: $('btn-open-file'),
-      btnDemoReel: $('btn-demo-reel'), btnToggleInspector: $('btn-toggle-inspector'), dropHint: $('drop-hint'),
-      hudLeftLabel: $('hud-left-label'), hudRightLabel: $('hud-right-label'), splitHandle: $('split-handle'),
-      errorBanner: $('error-banner'), errorTitle: $('error-title'), errorMessage: $('error-message'),
-      errorFfmpegRow: $('error-ffmpeg-row'), errorFfmpegCmd: $('error-ffmpeg-cmd'),
-      btnCopyFfmpeg: $('btn-copy-ffmpeg'), btnDismissError: $('btn-dismiss-error'),
-      subtitleOverlay: $('subtitle-overlay'), subtitleText: $('subtitle-text'),
-      queueDrawer: $('queue-drawer'), queueList: $('queue-list'), queueCount: $('queue-count'),
-      queueSubRow: $('queue-sub-row'), queueSubName: $('queue-sub-name'),
-      btnQueueAdd: $('btn-queue-add'), btnQueueSub: $('btn-queue-sub'), btnQueueClose: $('btn-queue-close'), btnClearSub: $('btn-clear-sub'),
-      scrubberWrap: $('scrubber-wrap'), scrubberTrack: $('scrubber-track'), scrubberFill: $('scrubber-fill'),
-      scrubberThumb: $('scrubber-thumb'), scrubberTooltip: $('scrubber-tooltip'), timeCurrent: $('time-current'), timeDuration: $('time-duration'),
-      btnStepBack: $('btn-step-back'), btnPlayPause: $('btn-play-pause'), iconPause: $('icon-pause'), iconPlay: $('icon-play'),
-      btnStepFwd: $('btn-step-fwd'), btnMute: $('btn-mute'), iconVolOn: $('icon-vol-on'), iconVolOff: $('icon-vol-off'), volumeSlider: $('volume-slider'),
-      modeButtons: Array.from(document.querySelectorAll('[data-mode]')),
-      selectTargetFps: $('select-target-fps'), selectSpeed: $('select-speed'),
-      btnLoop: $('btn-loop'), btnCc: $('btn-cc'), btnQueue: $('btn-queue'), btnSplit: $('btn-split'), btnSnapshot: $('btn-snapshot'), btnFullscreen: $('btn-fullscreen'),
-      gpuBackendTag: $('gpu-backend-tag'), statOutputFps: $('stat-output-fps'), statSourceFps: $('stat-source-fps'),
-      statFrameMs: $('stat-frame-ms'), statFlowMs: $('stat-flow-ms'), statCuts: $('stat-cuts'), statDupsLabel: $('stat-dups-label'),
-      sparklineLine: $('sparkline-line'), sparklineArea: $('sparkline-area'),
-      qualityButtons: Array.from(document.querySelectorAll('[data-quality]')), valQuality: $('val-quality'),
-      sliderStrength: $('slider-strength'), valStrength: $('val-strength'), sliderMasking: $('slider-masking'), valMasking: $('val-masking'),
-      sliderSceneCut: $('slider-scene-cut'), valSceneCut: $('val-scene-cut'), toggleDedup: $('toggle-dedup'),
-      sectionDemoControls: $('section-demo-controls'), demoFpsButtons: Array.from(document.querySelectorAll('[data-demo-fps]')),
-      valDemoFps: $('val-demo-fps'), demoSceneButtons: Array.from(document.querySelectorAll('[data-demo-scene]')),
-      infoResolution: $('info-resolution'), infoFlowGrid: $('info-flow-grid'), infoDuration: $('info-duration')
-    };
-
-    const MODE_LABELS = { original: 'Original', blend: 'Blend', flow: 'Flow', vectors: 'Vectors' };
-    let currentMode = 'flow', currentTargetFps = '60', currentSourceFps = 24;
-    let splitEnabled = false, splitPos = 0.5, isScrubbing = false, currentDuration = 13, loopEnabled = true;
-    let queue = [], queueIndex = -1, subtitleCues = [], subtitleName = '', subtitlesEnabled = true, lastSub = '';
-    let player = null;
-
-    function fmt(sec) {
-      if (!Number.isFinite(sec) || sec < 0) return '00:00.00';
-      const m = Math.floor(sec / 60), r = sec - m * 60, w = Math.floor(r), h = Math.floor((r - w) * 100);
-      return `${String(m).padStart(2, '0')}:${String(w).padStart(2, '0')}.${String(h).padStart(2, '0')}`;
-    }
-    function updateLabels() {
-      const s = `${Math.round(currentSourceFps)} fps`;
-      const t = currentTargetFps === 'display' ? 'Display' : currentTargetFps === 'source' ? s : `${currentTargetFps} fps`;
-      els.headerSourceMeta.textContent = currentMode === 'original' ? `${s} (Native)` : `${s} → ${t}`;
-      els.hudLeftLabel.textContent = `Original · ${s}`;
-      els.hudRightLabel.textContent = currentMode === 'original' ? `Original · ${s}` : `${MODE_LABELS[currentMode]} · ${t}`;
-    }
-    function updateSparkline(hist) {
-      if (!hist || hist.length < 2) return;
-      const w = 260, h = 44, maxV = Math.max(24, ...hist), stepX = w / (hist.length - 1);
-      const d = hist.map((v, i) => `${i ? 'L' : 'M'}${(i * stepX).toFixed(1)},${(h - Math.min(1, v / maxV) * (h - 4) - 2).toFixed(1)}`).join(' ');
-      els.sparklineLine.setAttribute('d', d);
-      els.sparklineArea.setAttribute('d', `${d} L${w},${h} L0,${h} Z`);
-    }
-    function updateSplitHandle() {
-      const r = els.glCanvas.getBoundingClientRect(), sr = els.stageViewport.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) return;
-      els.splitHandle.style.left = `${(r.left - sr.left) + r.width * splitPos}px`;
-      els.splitHandle.style.top = `${r.top - sr.top}px`;
-      els.splitHandle.style.height = `${r.height}px`;
-      els.splitHandle.setAttribute('aria-valuenow', String(Math.round(splitPos * 100)));
-    }
-    function setSplit(en, pos = splitPos) {
-      splitEnabled = en; splitPos = Math.max(0.05, Math.min(0.95, pos));
-      player.setSplit(splitEnabled, splitPos);
-      els.btnSplit.classList.toggle('is-active', splitEnabled);
-      els.btnSplit.setAttribute('aria-pressed', String(splitEnabled));
-      els.splitHandle.hidden = !splitEnabled;
-      els.stageViewport.classList.toggle('is-comparing', splitEnabled);
-      updateSplitHandle();
-    }
-    function setMode(m) {
-      currentMode = m; player.setMode(m);
-      els.modeButtons.forEach((b) => b.classList.toggle('is-active', b.dataset.mode === m));
-      updateLabels();
-    }
-    function setLoop(en) {
-      loopEnabled = Boolean(en); player.setLoop(loopEnabled);
-      els.btnLoop.classList.toggle('is-active', loopEnabled);
-      els.btnLoop.setAttribute('aria-pressed', String(loopEnabled));
-    }
-    function renderSub(sec) {
-      const cue = (subtitlesEnabled && subtitleCues.length) ? findActiveCue(subtitleCues, sec) : '';
-      if (cue !== lastSub) { lastSub = cue; els.subtitleText.textContent = cue; els.subtitleOverlay.hidden = !cue; }
-    }
-    function updateSubUi() {
-      const has = subtitleCues.length > 0;
-      els.btnCc.classList.toggle('is-active', has && subtitlesEnabled);
-      els.btnCc.setAttribute('aria-pressed', String(has && subtitlesEnabled));
-      els.queueSubRow.hidden = !has;
-      els.queueSubName.textContent = has ? `${subtitleName} (${subtitleCues.length} cues)${subtitlesEnabled ? '' : ' · off'}` : '';
-      renderSub(player ? player.getCurrentTime() : 0);
-    }
-    async function loadSub(file) {
-      const cues = parseSubtitles(await file.text());
-      if (!cues.length) { showError(file.name, 'No valid SRT or VTT cues found.', true); return; }
-      subtitleCues = cues; subtitleName = file.name; subtitlesEnabled = true; updateSubUi();
-    }
-    function toggleQueue(force) {
-      const open = typeof force === 'boolean' ? force : els.queueDrawer.hidden;
-      els.queueDrawer.hidden = !open;
-      els.btnQueue.classList.toggle('is-active', open);
-      els.btnQueue.setAttribute('aria-expanded', String(open));
-    }
-    function renderQueue() {
-      els.queueCount.textContent = String(queue.length);
-      els.queueCount.hidden = queue.length === 0;
-      els.queueList.textContent = '';
-      if (!queue.length) {
-        const li = document.createElement('li'); li.className = 'queue-empty';
-        li.textContent = 'Drop multiple videos to build a playlist. Auto-advances when Loop is off.';
-        els.queueList.appendChild(li); return;
-      }
-      queue.forEach((item, i) => {
-        const li = document.createElement('li'); li.className = 'queue-item' + (i === queueIndex ? ' is-active' : '');
-        const idx = document.createElement('span'); idx.className = 'queue-item-idx mono'; idx.textContent = String(i + 1).padStart(2, '0');
-        const nm = document.createElement('span'); nm.className = 'queue-item-name'; nm.textContent = item.name; nm.title = item.name;
-        const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'queue-item-remove'; rm.textContent = '✕';
-        rm.addEventListener('click', (e) => { e.stopPropagation(); removeItem(i); });
-        li.addEventListener('click', () => playItem(i));
-        li.append(idx, nm, rm); els.queueList.appendChild(li);
-      });
-    }
-    function removeItem(i) {
-      queue.splice(i, 1);
-      if (i === queueIndex) { if (queue.length) playItem(Math.min(i, queue.length - 1)); else { queueIndex = -1; player.useDemoReel(); } }
-      else if (i < queueIndex) queueIndex--;
-      renderQueue();
-    }
-    function playItem(i) {
-      if (i < 0 || i >= queue.length) return;
-      els.errorBanner.hidden = true; queueIndex = i;
-      player.loadVideoFile(queue[i].file); renderQueue();
-    }
-    function handleFiles(list) {
-      const files = Array.from(list || []);
-      const vids = [], subs = [];
-      for (const f of files) { const n = f.name.toLowerCase(); if (n.endsWith('.srt') || n.endsWith('.vtt')) subs.push(f); else vids.push(f); }
-      if (subs.length) loadSub(subs[0]);
-      if (!vids.length) return;
-      const startIdx = queue.length;
-      vids.forEach((f) => queue.push({ file: f, name: f.name }));
-      playItem(startIdx);
-      if (vids.length > 1) toggleQueue(true);
-    }
-    function showError(name, msg, hideCmd) {
-      els.errorTitle.textContent = hideCmd ? 'Notice' : 'Could not decode video';
-      els.errorMessage.textContent = hideCmd ? `${name}: ${msg}` : `${name}: ${msg} Browsers natively decode MP4 (H.264/AAC), WebM (VP9/AV1), and MOV.`;
-      if (hideCmd) els.errorFfmpegRow.hidden = true;
-      else { els.errorFfmpegCmd.textContent = `ffmpeg -i "${name}" -c:v libx264 -c:a aac "${name.replace(/\.[^.]+$/, '')}-h264.mp4"`; els.errorFfmpegRow.hidden = false; }
-      els.errorBanner.hidden = false;
-    }
-
-    try {
-      player = new SmoothFramePlayer(els.glCanvas, els.video, {
-        onMediaMeta(m) {
-          currentDuration = m.duration || 0;
-          els.headerSourceName.textContent = m.name;
-          els.infoResolution.textContent = `${m.width} × ${m.height}`;
-          els.infoDuration.textContent = fmt(currentDuration);
-          els.timeDuration.textContent = fmt(currentDuration);
-          const g = player.getFlowDimensions(); els.infoFlowGrid.textContent = `${g.width} × ${g.height}`;
-          els.sectionDemoControls.hidden = m.sourceType !== 'demo';
-          els.dropHint.hidden = m.sourceType !== 'demo';
-          els.btnDemoReel.classList.toggle('is-active', m.sourceType === 'demo');
-          updateLabels(); updateSplitHandle();
-        },
-        onFlowGridChange(g) { els.infoFlowGrid.textContent = `${g.width} × ${g.height}`; },
-        onPlayStateChange(p) { els.iconPause.hidden = !p; els.iconPlay.hidden = p; els.btnPlayPause.setAttribute('aria-label', p ? 'Pause' : 'Play'); },
-        onSourceChange(st) {
-          els.sectionDemoControls.hidden = st !== 'demo';
-          els.dropHint.hidden = st !== 'demo';
-          els.btnDemoReel.classList.toggle('is-active', st === 'demo');
-          if (st === 'demo') { queueIndex = -1; renderQueue(); }
-        },
-        onEnded() { if (queue.length > 1 && queueIndex >= 0 && queueIndex < queue.length - 1) { playItem(queueIndex + 1); return true; } return false; },
-        onTimeUpdate(cur, dur) {
-          renderSub(cur);
-          if (isScrubbing) return;
-          currentDuration = dur || 0;
-          els.timeCurrent.textContent = fmt(cur); els.timeDuration.textContent = fmt(currentDuration);
-          const pct = currentDuration > 0 ? Math.min(100, (cur / currentDuration) * 100) : 0;
-          els.scrubberFill.style.width = `${pct}%`; els.scrubberThumb.style.left = `${pct}%`;
-        },
-        onTelemetry(d) {
-          currentSourceFps = d.sourceFps || currentSourceFps;
-          els.statOutputFps.textContent = d.outputFps.toFixed(1);
-          els.statSourceFps.textContent = d.sourceFps.toFixed(1);
-          els.statFrameMs.textContent = d.frameMs.toFixed(1);
-          els.statFlowMs.textContent = `flow ${d.flowMs.toFixed(1)} ms`;
-          els.statCuts.textContent = String(d.sceneCuts);
-          els.statDupsLabel.textContent = `${d.dupsSkipped} dups`;
-          updateSparkline(d.history); updateLabels();
-        },
-        onError(err) { showError(err.name, err.message, false); }
-      });
-    } catch (e) {
-      els.webglFallback.hidden = false; return;
-    }
-
-    els.gpuBackendTag.textContent = player.getRendererName();
-    player.start(); updateLabels();
-    new ResizeObserver(() => { player.handleResize(); updateSplitHandle(); }).observe(els.stageViewport);
-
-    els.btnOpenFile.addEventListener('click', () => els.fileInput.click());
-    els.dropHint.addEventListener('click', () => els.fileInput.click());
-    els.fileInput.addEventListener('change', (e) => { handleFiles(e.target.files); els.fileInput.value = ''; });
-    els.subInput.addEventListener('change', (e) => { if (e.target.files?.[0]) loadSub(e.target.files[0]); els.subInput.value = ''; });
-    els.btnDemoReel.addEventListener('click', () => { els.errorBanner.hidden = true; player.useDemoReel(); });
-    els.btnToggleInspector.addEventListener('click', () => {
-      const c = els.appShell.classList.toggle('inspector-collapsed');
-      els.btnToggleInspector.classList.toggle('is-active', !c);
-      els.btnToggleInspector.setAttribute('aria-pressed', String(!c));
-      setTimeout(() => { player.handleResize(); updateSplitHandle(); }, 190);
-    });
-    els.btnDismissError.addEventListener('click', () => { els.errorBanner.hidden = true; });
-    els.btnCopyFfmpeg.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(els.errorFfmpegCmd.textContent); els.btnCopyFfmpeg.textContent = 'Copied'; setTimeout(() => { els.btnCopyFfmpeg.textContent = 'Copy'; }, 1200); } catch {}
-    });
-    els.btnQueue.addEventListener('click', () => toggleQueue());
-    els.btnQueueClose.addEventListener('click', () => toggleQueue(false));
-    els.btnQueueAdd.addEventListener('click', () => els.fileInput.click());
-    els.btnQueueSub.addEventListener('click', () => els.subInput.click());
-    els.btnClearSub.addEventListener('click', () => { subtitleCues = []; subtitleName = ''; updateSubUi(); });
-    els.btnCc.addEventListener('click', () => { if (!subtitleCues.length) els.subInput.click(); else { subtitlesEnabled = !subtitlesEnabled; updateSubUi(); } });
-
-    let dragDepth = 0;
-    window.addEventListener('dragenter', (e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); dragDepth++; els.stageColumn.classList.add('is-dragover'); } });
-    window.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
-    window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) els.stageColumn.classList.remove('is-dragover'); });
-    window.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; els.stageColumn.classList.remove('is-dragover'); handleFiles(e.dataTransfer?.files); });
-
-    els.btnPlayPause.addEventListener('click', () => player.togglePlay());
-    els.glCanvas.addEventListener('click', () => player.togglePlay());
-    els.glCanvas.addEventListener('dblclick', () => document.fullscreenElement ? document.exitFullscreen?.() : els.stageColumn.requestFullscreen?.());
-    els.btnStepBack.addEventListener('click', () => player.stepFrame(-1));
-    els.btnStepFwd.addEventListener('click', () => player.stepFrame(1));
-    els.btnLoop.addEventListener('click', () => setLoop(!loopEnabled));
-    els.btnMute.addEventListener('click', () => { const m = !els.video.muted; player.setMuted(m); els.iconVolOn.hidden = m; els.iconVolOff.hidden = !m; });
-    els.volumeSlider.addEventListener('input', (e) => { const v = Number(e.target.value); player.setVolume(v); els.iconVolOn.hidden = v === 0; els.iconVolOff.hidden = v > 0; });
-
-    const scrub = (cx) => {
-      const r = els.scrubberTrack.getBoundingClientRect();
-      const f = Math.max(0, Math.min(1, (cx - r.left) / Math.max(1, r.width)));
-      els.scrubberFill.style.width = `${f * 100}%`; els.scrubberThumb.style.left = `${f * 100}%`;
-      els.timeCurrent.textContent = fmt(f * currentDuration);
-      return f * currentDuration;
-    };
-    els.scrubberTrack.addEventListener('pointerdown', (e) => { isScrubbing = true; els.scrubberTrack.classList.add('is-scrubbing'); els.scrubberTrack.setPointerCapture(e.pointerId); player.seek(scrub(e.clientX)); });
-    els.scrubberTrack.addEventListener('pointermove', (e) => {
-      const r = els.scrubberTrack.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
-      els.scrubberTooltip.hidden = false; els.scrubberTooltip.style.left = `${f * 100}%`; els.scrubberTooltip.textContent = fmt(f * currentDuration);
-      if (isScrubbing) player.seek(scrub(e.clientX));
-    });
-    els.scrubberWrap.addEventListener('pointerleave', () => { if (!isScrubbing) els.scrubberTooltip.hidden = true; });
-    const endScrub = () => { isScrubbing = false; els.scrubberTrack.classList.remove('is-scrubbing'); els.scrubberTooltip.hidden = true; };
-    els.scrubberTrack.addEventListener('pointerup', endScrub); els.scrubberTrack.addEventListener('pointercancel', endScrub);
-
-    els.modeButtons.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
-    els.selectTargetFps.addEventListener('change', (e) => { currentTargetFps = e.target.value; player.setTargetFps(currentTargetFps); updateLabels(); });
-    els.selectSpeed.addEventListener('change', (e) => player.setPlaybackRate(Number(e.target.value)));
-    els.btnSplit.addEventListener('click', () => setSplit(!splitEnabled));
-
-    let dragging = false;
-    const moveSplit = (cx) => { const r = els.glCanvas.getBoundingClientRect(); if (r.width <= 0) return; splitPos = Math.max(0.05, Math.min(0.95, (cx - r.left) / r.width)); player.setSplitPos(splitPos); updateSplitHandle(); };
-    els.splitHandle.addEventListener('pointerdown', (e) => { dragging = true; els.splitHandle.classList.add('is-dragging'); els.splitHandle.setPointerCapture(e.pointerId); moveSplit(e.clientX); });
-    els.splitHandle.addEventListener('pointermove', (e) => { if (dragging) moveSplit(e.clientX); });
-    els.splitHandle.addEventListener('pointerup', () => { dragging = false; els.splitHandle.classList.remove('is-dragging'); });
-    els.splitHandle.addEventListener('pointercancel', () => { dragging = false; els.splitHandle.classList.remove('is-dragging'); });
-    els.btnSnapshot.addEventListener('click', () => { const a = document.createElement('a'); a.href = player.captureSnapshot(); a.download = `smoothframe-${currentMode}-${Date.now()}.png`; a.click(); });
-    els.btnFullscreen.addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen?.() : els.stageColumn.requestFullscreen?.());
-
-    els.qualityButtons.forEach((b) => b.addEventListener('click', () => {
-      const q = b.dataset.quality; player.setQuality(q);
-      els.qualityButtons.forEach((x) => x.classList.toggle('is-active', x === b));
-      els.valQuality.textContent = q.charAt(0).toUpperCase() + q.slice(1);
-    }));
-    els.sliderStrength.addEventListener('input', (e) => { const v = Number(e.target.value); els.valStrength.textContent = `${Math.round(v * 100)}%`; player.setStrength(v); });
-    els.sliderMasking.addEventListener('input', (e) => { const v = Number(e.target.value); els.valMasking.textContent = v.toFixed(2); player.setMasking(v); });
-    els.sliderSceneCut.addEventListener('input', (e) => { const v = Number(e.target.value); els.valSceneCut.textContent = v.toFixed(2); player.setSceneCutThreshold(v); });
-    els.toggleDedup.addEventListener('click', () => {
-      const n = !els.toggleDedup.classList.contains('is-on');
-      els.toggleDedup.classList.toggle('is-on', n); els.toggleDedup.setAttribute('aria-checked', String(n)); player.setDedupEnabled(n);
-    });
-    els.demoFpsButtons.forEach((b) => b.addEventListener('click', () => {
-      const f = Number(b.dataset.demoFps); player.setDemoSourceFps(f); currentSourceFps = f; els.valDemoFps.textContent = `${f} fps`;
-      els.demoFpsButtons.forEach((x) => x.classList.toggle('is-active', x === b)); updateLabels();
-    }));
-    els.demoSceneButtons.forEach((b) => b.addEventListener('click', () => {
-      player.setDemoSceneMode(b.dataset.demoScene);
-      els.demoSceneButtons.forEach((x) => x.classList.toggle('is-active', x === b));
-    }));
-
-    window.addEventListener('keydown', (e) => {
-      const tag = (e.target?.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
-      if (e.code === 'Space') { e.preventDefault(); player.togglePlay(); }
-      else if (e.key === 's' || e.key === 'S') setSplit(!splitEnabled);
-      else if (e.key === 'v' || e.key === 'V') setMode(currentMode === 'vectors' ? 'flow' : 'vectors');
-      else if (e.key === 'f' || e.key === 'F') (document.fullscreenElement ? document.exitFullscreen?.() : els.stageColumn.requestFullscreen?.());
-      else if (e.key === 'o' || e.key === 'O') els.fileInput.click();
-      else if (e.key === 'm' || e.key === 'M') els.btnMute.click();
-      else if (e.key === 'i' || e.key === 'I') els.btnToggleInspector.click();
-      else if (e.key === 'l' || e.key === 'L') setLoop(!loopEnabled);
-      else if (e.key === 'c' || e.key === 'C') els.btnCc.click();
-      else if (e.key === 'q' || e.key === 'Q') toggleQueue();
-      else if (e.key === '[' && queue.length > 1 && queueIndex > 0) playItem(queueIndex - 1);
-      else if (e.key === ']' && queue.length > 1 && queueIndex < queue.length - 1) playItem(queueIndex + 1);
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); player.stepFrame(-1); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); player.stepFrame(1); }
-      else if (e.key === 'Escape' && !els.queueDrawer.hidden) toggleQueue(false);
-    });
-  })();
-  </script>
+  <script type="module" src="./src/main.js?v=4"></script>
 </body>
 </html>
