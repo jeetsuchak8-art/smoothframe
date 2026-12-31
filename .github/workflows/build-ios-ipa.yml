@@ -1,0 +1,91 @@
+name: Build SmoothFrame iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios-ipa.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned Release arm64 app
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SmoothFrame.xcodeproj \
+            -scheme SmoothFrame \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package SmoothFrame-iOS.ipa (unsigned for FlareStore / AltStore / SideStore)
+        working-directory: ios
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/SmoothFrame.app"
+          test -d "$APP_PATH"
+          echo "=== App bundle contents ==="
+          ls -la "$APP_PATH"
+          if [ -d "$APP_PATH/Frameworks" ]; then
+            echo "=== Embedded frameworks ==="
+            ls -la "$APP_PATH/Frameworks"
+          fi
+          rm -rf Payload SmoothFrame-iOS.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/SmoothFrame.app
+          # Strip any stray signature directories so FlareStore re-signs cleanly
+          find Payload -name "_CodeSignature" -exec rm -rf {} +
+          zip -r -y SmoothFrame-iOS.ipa Payload
+          ls -lh SmoothFrame-iOS.ipa
+
+      - name: Upload IPA workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmoothFrame-iOS-IPA
+          path: ios/SmoothFrame-iOS.ipa
+          if-no-files-found: error
+
+      - name: Publish GitHub Release with direct IPA download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ios-latest"
+          gh release delete "$TAG" --cleanup-tag --yes >/dev/null 2>&1 || true
+          gh release create "$TAG" ios/SmoothFrame-iOS.ipa \
+            --title "SmoothFrame iOS (Unsigned IPA)" \
+            --notes "Native SwiftUI + Metal optical-flow 60/120 fps video player with embedded FFmpeg 8.1 (MKV, AVI, MP4, MOV, HEVC 10-bit, AV1, AC-3, E-AC-3, DTS, TrueHD, SRT/VTT subtitles, and playlist queue).
+
+          Download **SmoothFrame-iOS.ipa** below and sign/install it with **FlareStore** (or Feather / AltStore / SideStore / Sideloadly / TrollStore)." \
+            --latest
