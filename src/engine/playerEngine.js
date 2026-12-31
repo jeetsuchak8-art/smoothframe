@@ -1,9 +1,12 @@
-// Unified playback orchestrator bridging local <video> files and the built-in Demo Reel
-// into the WebGL2 OpticalFlowEngine with requestVideoFrameCallback precision, median
-// frame-interval estimation, target FPS cadence limiting, and live telemetry.
+// Unified playback orchestrator bridging:
+//   1. Built-in Demo Reel (Canvas)
+//   2. Native <video> files (MP4/WebM/MOV — zero overhead)
+//   3. UniversalMediaSession (Mediabunny + WebCodecs + Web Audio + AC-3/DTS WASM)
+//      for MKV, TS, M2TS, and any file where native <video> fails.
 
 import { OpticalFlowEngine } from './opticalFlow.js';
 import { DemoReelSource } from './demoSource.js';
+import { UniversalMediaSession, shouldUseUniversalEngine } from './universalMedia.js';
 
 function median(values) {
   if (!values.length) return 1000 / 24;
@@ -23,7 +26,10 @@ export class SmoothFramePlayer {
     this.flow = new OpticalFlowEngine(canvas);
     this.demo = new DemoReelSource();
 
-    this.sourceType = 'demo'; // 'demo' | 'video'
+    this.sourceType = 'demo'; // 'demo' | 'video' | 'universal'
+    this.universal = null;
+    this.currentFile = null;
+    this.triedUniversalFallback = false;
     this.objectUrl = null;
     this.mediaName = 'Motion Calibration Reel';
     this.isPlaying = true;
@@ -31,8 +37,8 @@ export class SmoothFramePlayer {
     this.playbackRate = 1.0;
 
     // Interpolation settings
-    this.mode = 'flow'; // 'original' | 'blend' | 'flow' | 'vectors'
-    this.targetFps = '60'; // 'source' | '60' | '120' | 'display'
+    this.mode = 'flow';
+    this.targetFps = '60';
     this.strength = 1.0;
     this.masking = 0.55;
     this.sceneCutThreshold = 0.18;
@@ -63,53 +69,48 @@ export class SmoothFramePlayer {
     this.lastTelemetryEmit = 0;
     this.lastTimeEmit = 0;
     this.hasStarted = false;
+    this.volume = 0.85;
+    this.muted = false;
 
     this._bindVideoEvents();
   }
 
   _bindVideoEvents() {
     this.video.addEventListener('loadedmetadata', () => {
+      if (this.sourceType !== 'video') return;
       this.callbacks.onMediaMeta?.({
         name: this.mediaName,
         width: this.video.videoWidth,
         height: this.video.videoHeight,
         duration: this.video.duration || 0,
-        sourceType: 'video'
+        sourceType: 'video',
+        engineLabel: 'Native <video>',
+        codecLabel: 'Browser Native',
+        audioTracks: []
       });
       this._resizeToStage();
     });
 
     this.video.addEventListener('loadeddata', () => {
+      if (this.sourceType !== 'video') return;
       this.forceResetNext = true;
       this.lastVideoMediaTime = -1;
       this._ingestCurrentVideoFrame(true);
-      this.flow.render({
-        alpha: 1,
-        mode: this.mode,
-        strength: this.strength,
-        masking: this.masking,
-        splitEnabled: this.splitEnabled,
-        splitPos: this.splitPos
-      });
+      this._renderImmediate();
       this._scheduleVideoFrameCallback();
     });
 
     this.video.addEventListener('seeked', () => {
+      if (this.sourceType !== 'video') return;
       this.forceResetNext = true;
       this.lastVideoMediaTime = -1;
       this._ingestCurrentVideoFrame(true);
-      this.flow.render({
-        alpha: 1,
-        mode: this.mode,
-        strength: this.strength,
-        masking: this.masking,
-        splitEnabled: this.splitEnabled,
-        splitPos: this.splitPos
-      });
+      this._renderImmediate();
     });
 
     this.video.addEventListener('ended', () => {
-      if (this.sourceType === 'video' && this.loopEnabled) return;
+      if (this.sourceType !== 'video') return;
+      if (this.loopEnabled) return;
       if (this.callbacks.onEnded?.()) return;
       this.isPlaying = false;
       this.callbacks.onPlayStateChange?.(false);
@@ -117,13 +118,37 @@ export class SmoothFramePlayer {
 
     this.video.addEventListener('error', () => {
       if (this.sourceType !== 'video') return;
+      // Automatically retry with Mediabunny streaming WebCodecs engine for local files
+      if (this.currentFile && !this.triedUniversalFallback) {
+        this.triedUniversalFallback = true;
+        this._openUniversalFile(this.currentFile);
+        return;
+      }
       const err = this.video.error;
       this.callbacks.onError?.({
         name: this.mediaName,
         code: err ? err.code : 0,
-        message: err?.message || 'The browser could not decode this video format or codec.'
+        message: err?.message || 'The browser could not decode this video format or codec.',
+        canRemuxVideo: /x264|h\.?264|avc/i.test(this.mediaName)
       });
     });
+  }
+
+  _disposeUniversal() {
+    if (this.universal) {
+      this.universal.dispose();
+      this.universal = null;
+    }
+  }
+
+  _resetStats() {
+    this.sceneCuts = 0;
+    this.dupsSkipped = 0;
+    this.sourceFrameTimestamps = [];
+    this.outputRenderTimestamps = [];
+    this.frameIntervalsMs = [1000 / 24];
+    this.estimatedPeriodMs = 1000 / 24;
+    this.forceResetNext = true;
   }
 
   start() {
@@ -152,7 +177,10 @@ export class SmoothFramePlayer {
       width: this.demo.width,
       height: this.demo.height,
       duration: this.demo.duration,
-      sourceType: 'demo'
+      sourceType: 'demo',
+      engineLabel: 'Hierarchical Flow',
+      codecLabel: 'Procedural Canvas',
+      audioTracks: []
     });
   }
 
@@ -164,55 +192,22 @@ export class SmoothFramePlayer {
 
   handleResize() {
     this._resizeToStage();
-    this.flow.render({
-      alpha: this._computeAlpha(performance.now()),
-      mode: this.mode,
-      strength: this.strength,
-      masking: this.masking,
-      splitEnabled: this.splitEnabled,
-      splitPos: this.splitPos
-    });
-  }
-
-  getFlowDimensions() {
-    return this.flow.getFlowDimensions();
-  }
-
-  getRendererName() {
-    return this.flow.rendererName;
-  }
-
-  setMode(mode) {
-    this.mode = mode;
     this._renderImmediate();
   }
+
+  getFlowDimensions() { return this.flow.getFlowDimensions(); }
+  getRendererName() { return this.flow.rendererName; }
+  setMode(mode) { this.mode = mode; this._renderImmediate(); }
+  setTargetFps(target) { this.targetFps = target; }
+  setStrength(val) { this.strength = Math.max(0, Math.min(1, Number(val))); this._renderImmediate(); }
+  setMasking(val) { this.masking = Math.max(0, Math.min(1, Number(val))); this._renderImmediate(); }
+  setSceneCutThreshold(val) { this.sceneCutThreshold = Math.max(0.05, Math.min(0.6, Number(val))); }
+  setDedupEnabled(enabled) { this.dedupEnabled = Boolean(enabled); }
 
   setQuality(quality) {
     this.flow.setQuality(quality);
     this._renderImmediate();
     this.callbacks.onFlowGridChange?.(this.flow.getFlowDimensions());
-  }
-
-  setTargetFps(target) {
-    this.targetFps = target;
-  }
-
-  setStrength(val) {
-    this.strength = Math.max(0, Math.min(1, Number(val)));
-    this._renderImmediate();
-  }
-
-  setMasking(val) {
-    this.masking = Math.max(0, Math.min(1, Number(val)));
-    this._renderImmediate();
-  }
-
-  setSceneCutThreshold(val) {
-    this.sceneCutThreshold = Math.max(0.05, Math.min(0.6, Number(val)));
-  }
-
-  setDedupEnabled(enabled) {
-    this.dedupEnabled = Boolean(enabled);
   }
 
   setSplit(enabled, pos = this.splitPos) {
@@ -229,6 +224,7 @@ export class SmoothFramePlayer {
   setPlaybackRate(rate) {
     this.playbackRate = Math.max(0.25, Math.min(2.0, Number(rate) || 1));
     this.video.playbackRate = this.playbackRate;
+    if (this.universal) this.universal.setPlaybackRate(this.playbackRate);
     if (this.sourceType === 'demo') {
       this.estimatedPeriodMs = 1000 / (this.demo.sourceFps * this.playbackRate);
       this.frameIntervalsMs = [this.estimatedPeriodMs];
@@ -265,38 +261,50 @@ export class SmoothFramePlayer {
   }
 
   setVolume(vol) {
-    this.video.volume = Math.max(0, Math.min(1, Number(vol)));
-    if (this.video.volume > 0 && this.video.muted) {
-      this.video.muted = false;
+    this.volume = Math.max(0, Math.min(1, Number(vol)));
+    if (this.volume > 0 && this.muted) this.muted = false;
+    this.video.volume = this.volume;
+    this.video.muted = this.muted;
+    if (this.universal) {
+      this.universal.setVolume(this.volume);
+      this.universal.setMuted(this.muted);
     }
   }
 
   setMuted(muted) {
-    this.video.muted = Boolean(muted);
+    this.muted = Boolean(muted);
+    this.video.muted = this.muted;
+    if (this.universal) this.universal.setMuted(this.muted);
   }
 
   setLoop(enabled) {
     this.loopEnabled = Boolean(enabled);
     this.video.loop = this.loopEnabled;
+    if (this.universal) this.universal.setLoop(this.loopEnabled);
+  }
+
+  setAudioTrack(index) {
+    if (this.universal) {
+      this.universal.setAudioTrack(Number(index));
+    }
   }
 
   useDemoReel() {
     this._cancelVideoFrameCallback();
+    this._disposeUniversal();
+    this.callbacks.onStatus?.('');
     this.video.pause();
     if (this.objectUrl) {
       URL.revokeObjectURL(this.objectUrl);
       this.objectUrl = null;
     }
+    this.currentFile = null;
     this.video.removeAttribute('src');
     this.video.load();
 
     this.sourceType = 'demo';
     this.mediaName = 'Motion Calibration Reel';
-    this.sceneCuts = 0;
-    this.dupsSkipped = 0;
-    this.sourceFrameTimestamps = [];
-    this.outputRenderTimestamps = [];
-    this.forceResetNext = true;
+    this._resetStats();
     this.isPlaying = true;
 
     this._loadDemoInitialFrame();
@@ -307,29 +315,28 @@ export class SmoothFramePlayer {
   }
 
   _startVideoSource(src, name) {
+    this._disposeUniversal();
     this.sourceType = 'video';
     this.mediaName = name;
-    this.sceneCuts = 0;
-    this.dupsSkipped = 0;
-    this.sourceFrameTimestamps = [];
-    this.outputRenderTimestamps = [];
-    this.frameIntervalsMs = [1000 / 24];
-    this.estimatedPeriodMs = 1000 / 24;
+    this._resetStats();
     this.lastVideoMediaTime = -1;
     this.lastVideoCurrentTime = -1;
-    this.forceResetNext = true;
 
     this.video.src = src;
     this.video.playbackRate = this.playbackRate;
     this.video.loop = this.loopEnabled;
+    this.video.volume = this.volume;
+    this.video.muted = this.muted;
     this.video.load();
 
     this.video.play()
       .then(() => {
+        if (this.sourceType !== 'video') return;
         this.isPlaying = true;
         this.callbacks.onPlayStateChange?.(true);
       })
       .catch(() => {
+        if (this.sourceType !== 'video') return;
         this.isPlaying = false;
         this.callbacks.onPlayStateChange?.(false);
       });
@@ -337,18 +344,130 @@ export class SmoothFramePlayer {
     this.callbacks.onSourceChange?.('video');
   }
 
-  loadVideoFile(file) {
-    if (!file) return;
+  async _openUniversalFile(file) {
     this._cancelVideoFrameCallback();
+    this.video.pause();
     if (this.objectUrl) {
       URL.revokeObjectURL(this.objectUrl);
+      this.objectUrl = null;
     }
+    this.video.removeAttribute('src');
+    this.video.load();
+    this._disposeUniversal();
+
+    this.sourceType = 'universal';
+    this.mediaName = file.name;
+    this._resetStats();
+    this.callbacks.onSourceChange?.('universal');
+    this.callbacks.onStatus?.('Opening stream…');
+
+    const session = new UniversalMediaSession({
+      onStatus: (text) => {
+        if (this.universal === session) this.callbacks.onStatus?.(text);
+      },
+      onFrame: (frameCanvas, w, h, timestamp, isFirst) => {
+        if (this.universal !== session) return;
+        this._recordSourceFrame(frameCanvas, w, h, performance.now(), isFirst || this.forceResetNext);
+        if (isFirst) {
+          this._resizeToStage();
+          this._renderImmediate();
+        }
+      },
+      onEnded: () => {
+        if (this.universal !== session) return;
+        if (this.callbacks.onEnded?.()) return;
+        this.isPlaying = false;
+        this.callbacks.onPlayStateChange?.(false);
+      },
+      onError: (err) => {
+        if (this.universal !== session) return;
+        this.callbacks.onStatus?.('');
+        this.callbacks.onError?.({
+          name: file.name,
+          message: err.message,
+          canRemuxVideo: /x264|h\.?264|avc/i.test(file.name)
+        });
+      }
+    });
+
+    this.universal = session;
+    session.setVolume(this.volume);
+    session.setMuted(this.muted);
+    session.setLoop(this.loopEnabled);
+    session.setPlaybackRate(this.playbackRate);
+
+    try {
+      const meta = await session.open(file);
+      if (this.universal !== session) return;
+      this.callbacks.onStatus?.('');
+
+      const codecParts = [];
+      if (meta.videoCodec) codecParts.push(meta.videoCodec.toUpperCase());
+      if (meta.audioCodec) codecParts.push(meta.audioCodec.toUpperCase());
+      else if (meta.skippedAudioCodec) codecParts.push(`${meta.skippedAudioCodec.toUpperCase()} (no audio)`);
+
+      this.callbacks.onMediaMeta?.({
+        name: file.name,
+        width: meta.width,
+        height: meta.height,
+        duration: meta.duration,
+        sourceType: 'universal',
+        engineLabel: 'WebCodecs Stream',
+        codecLabel: codecParts.join(' · ') || 'Universal',
+        audioTracks: meta.audioTracks,
+        activeAudioIndex: meta.activeAudioIndex
+      });
+
+      if (meta.skippedAudioCodec) {
+        this.callbacks.onNotice?.(
+          `Playing video in 60 fps. Audio codec "${meta.skippedAudioCodec.toUpperCase()}" isn't natively decodable in browsers.`
+        );
+      }
+
+      this._resizeToStage();
+      this.isPlaying = true;
+      this.callbacks.onPlayStateChange?.(true);
+      await session.play();
+    } catch (err) {
+      if (this.universal !== session) return;
+      this.callbacks.onStatus?.('');
+      this._disposeUniversal();
+      this.isPlaying = false;
+      this.callbacks.onPlayStateChange?.(false);
+      this.callbacks.onError?.({
+        name: file.name,
+        message: err?.message || 'Could not decode this video file in the browser.',
+        videoCodec: err?.videoCodec || '',
+        audioCodec: err?.audioCodec || '',
+        canRemuxVideo: Boolean(err?.canRemuxVideo || /x264|h\.?264|avc/i.test(file.name))
+      });
+    }
+  }
+
+  loadVideoFile(file) {
+    if (!file) return;
+    this.currentFile = file;
+    this.triedUniversalFallback = false;
+    this.callbacks.onStatus?.('');
+
+    // Use Mediabunny streaming WebCodecs directly for MKV/TS/M2TS so AC-3/DTS audio
+    // and Matroska containers play reliably with full sound across Chrome, Edge, Safari, Firefox.
+    if (shouldUseUniversalEngine(file.name) && typeof VideoDecoder !== 'undefined') {
+      this.triedUniversalFallback = true;
+      this._openUniversalFile(file);
+      return;
+    }
+
+    this._cancelVideoFrameCallback();
+    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
     this.objectUrl = URL.createObjectURL(file);
     this._startVideoSource(this.objectUrl, file.name);
   }
 
   loadVideoUrl(url, name = 'Exported Video') {
     if (!url) return;
+    this.currentFile = null;
+    this.triedUniversalFallback = true;
     this._cancelVideoFrameCallback();
     if (this.objectUrl) {
       URL.revokeObjectURL(this.objectUrl);
@@ -358,11 +477,7 @@ export class SmoothFramePlayer {
   }
 
   togglePlay() {
-    if (this.isPlaying) {
-      this.pause();
-    } else {
-      this.play();
-    }
+    if (this.isPlaying) this.pause(); else this.play();
   }
 
   play() {
@@ -374,15 +489,16 @@ export class SmoothFramePlayer {
         this.isPlaying = false;
         this.callbacks.onPlayStateChange?.(false);
       });
+    } else if (this.sourceType === 'universal' && this.universal) {
+      this.universal.play();
     }
     this.callbacks.onPlayStateChange?.(this.isPlaying);
   }
 
   pause() {
     this.isPlaying = false;
-    if (this.sourceType === 'video') {
-      this.video.pause();
-    }
+    if (this.sourceType === 'video') this.video.pause();
+    else if (this.sourceType === 'universal' && this.universal) this.universal.pause();
     this.callbacks.onPlayStateChange?.(false);
     this._renderImmediate();
   }
@@ -394,6 +510,9 @@ export class SmoothFramePlayer {
       this._recordSourceFrame(this.demo.canvas, this.demo.width, this.demo.height, performance.now(), true);
       this.callbacks.onTimeUpdate?.(this.demo.currentTime, this.demo.duration);
       this._renderImmediate();
+    } else if (this.sourceType === 'universal' && this.universal) {
+      this.universal.seek(timeSec);
+      this.callbacks.onTimeUpdate?.(timeSec, this.universal.duration || 0);
     } else if (this.video.duration) {
       const clamped = Math.max(0, Math.min(this.video.duration, timeSec));
       this.video.currentTime = clamped;
@@ -407,21 +526,22 @@ export class SmoothFramePlayer {
       ? this.demo.sourceFps
       : Math.max(12, Math.min(120, 1000 / Math.max(8, this.estimatedPeriodMs * this.playbackRate)));
     const delta = (1 / srcFps) * (direction >= 0 ? 1 : -1);
-    const cur = this.getCurrentTime();
-    this.seek(cur + delta);
+    this.seek(this.getCurrentTime() + delta);
   }
 
   getCurrentTime() {
-    return this.sourceType === 'demo' ? this.demo.currentTime : (this.video.currentTime || 0);
+    if (this.sourceType === 'demo') return this.demo.currentTime;
+    if (this.sourceType === 'universal' && this.universal) return this.universal.getCurrentTime();
+    return this.video.currentTime || 0;
   }
 
   getDuration() {
-    return this.sourceType === 'demo' ? this.demo.duration : (this.video.duration || 0);
+    if (this.sourceType === 'demo') return this.demo.duration;
+    if (this.sourceType === 'universal' && this.universal) return this.universal.duration || 0;
+    return this.video.duration || 0;
   }
 
-  captureSnapshot() {
-    return this.flow.captureSnapshotDataUrl();
-  }
+  captureSnapshot() { return this.flow.captureSnapshotDataUrl(); }
 
   _scheduleVideoFrameCallback() {
     if (typeof this.video.requestVideoFrameCallback !== 'function') return;
@@ -446,45 +566,32 @@ export class SmoothFramePlayer {
 
   _ingestCurrentVideoFrame(forceReset = false, now = performance.now()) {
     if (this.video.readyState < 2 || !this.video.videoWidth || !this.video.videoHeight) return;
-    this._recordSourceFrame(
-      this.video,
-      this.video.videoWidth,
-      this.video.videoHeight,
-      now,
-      forceReset
-    );
+    this._recordSourceFrame(this.video, this.video.videoWidth, this.video.videoHeight, now, forceReset);
   }
 
   _recordSourceFrame(source, width, height, now, forceReset = false) {
+    const dedup = this.sourceType !== 'demo' ? this.dedupEnabled : false;
     const res = this.flow.ingestFrame(source, width, height, {
       reset: forceReset,
-      dedupEnabled: this.sourceType === 'video' ? this.dedupEnabled : false,
+      dedupEnabled: dedup,
       sceneCutThreshold: this.sceneCutThreshold
     });
 
-    if (forceReset) {
-      this.forceResetNext = false;
-    }
-
+    if (forceReset) this.forceResetNext = false;
     if (res.isDuplicate) {
       this.dupsSkipped++;
       return;
     }
-
     if (!res.accepted) return;
 
     this.lastFlowMs = res.flowMs;
-    if (res.isSceneCut) {
-      this.sceneCuts++;
-    }
+    if (res.isSceneCut) this.sceneCuts++;
 
     if (!forceReset) {
       const dt = now - this.lastFrameArrivalNow;
       if (dt > 6 && dt < 260) {
         this.frameIntervalsMs.push(dt);
-        if (this.frameIntervalsMs.length > 14) {
-          this.frameIntervalsMs.shift();
-        }
+        if (this.frameIntervalsMs.length > 14) this.frameIntervalsMs.shift();
         this.estimatedPeriodMs = median(this.frameIntervalsMs);
       }
     }
@@ -499,14 +606,12 @@ export class SmoothFramePlayer {
 
   _computeAlpha(now) {
     if (!this.isPlaying || this.mode === 'original') return 1.0;
-    const elapsed = Math.max(0, now - this.lastFrameArrivalNow);
-    return Math.min(1.0, elapsed / Math.max(8, this.estimatedPeriodMs));
+    return Math.min(1.0, Math.max(0, now - this.lastFrameArrivalNow) / Math.max(8, this.estimatedPeriodMs));
   }
 
   _renderImmediate() {
-    const now = performance.now();
     this.flow.render({
-      alpha: this._computeAlpha(now),
+      alpha: this._computeAlpha(performance.now()),
       mode: this.mode,
       strength: this.strength,
       masking: this.masking,
@@ -516,15 +621,10 @@ export class SmoothFramePlayer {
   }
 
   _shouldDrawThisTick(now, hasNewSourceFrame) {
-    if (this.mode === 'original' || this.targetFps === 'source') {
-      return hasNewSourceFrame;
-    }
-    if (this.targetFps === 'display') {
-      return true;
-    }
+    if (this.mode === 'original' || this.targetFps === 'source') return hasNewSourceFrame;
+    if (this.targetFps === 'display') return true;
     const fps = Number(this.targetFps) || 60;
-    const minInterval = (1000 / fps) - 2.0; // slight tolerance for 60Hz jitter
-    return (now - this.lastRenderNow) >= minInterval;
+    return (now - this.lastRenderNow) >= (1000 / fps) - 2.0;
   }
 
   _loop(now) {
@@ -538,13 +638,11 @@ export class SmoothFramePlayer {
       if (this.isPlaying) {
         this.demo.currentTime = (this.demo.currentTime + dtSec * this.playbackRate) % this.demo.duration;
       }
-      const sampled = this.demo.sample(false);
-      if (sampled.isNewFrame) {
+      if (this.demo.sample(false).isNewFrame) {
         hasNewSourceFrame = true;
         this._recordSourceFrame(this.demo.canvas, this.demo.width, this.demo.height, now, this.forceResetNext);
       }
-    } else if (typeof this.video.requestVideoFrameCallback !== 'function') {
-      // Fallback polling for browsers without requestVideoFrameCallback
+    } else if (this.sourceType === 'video' && typeof this.video.requestVideoFrameCallback !== 'function') {
       if (this.video.currentTime !== this.lastVideoCurrentTime) {
         this.lastVideoCurrentTime = this.video.currentTime;
         hasNewSourceFrame = true;
@@ -558,9 +656,8 @@ export class SmoothFramePlayer {
     if (this.isPlaying && this._shouldDrawThisTick(now, hasNewSourceFrame)) {
       const prevRenderNow = this.lastRenderNow;
       const r0 = performance.now();
-      const alpha = this._computeAlpha(now);
       this.flow.render({
-        alpha,
+        alpha: this._computeAlpha(now),
         mode: this.mode,
         strength: this.strength,
         masking: this.masking,
@@ -577,20 +674,15 @@ export class SmoothFramePlayer {
       while (this.outputRenderTimestamps.length && this.outputRenderTimestamps[0] < cutoff) {
         this.outputRenderTimestamps.shift();
       }
-
       this.frameTimeHistory.push(this.lastRenderMs);
-      if (this.frameTimeHistory.length > 52) {
-        this.frameTimeHistory.shift();
-      }
+      if (this.frameTimeHistory.length > 52) this.frameTimeHistory.shift();
     }
 
-    // Update timeline scrubber at ~30Hz
     if (now - this.lastTimeEmit > 33) {
       this.lastTimeEmit = now;
       this.callbacks.onTimeUpdate?.(this.getCurrentTime(), this.getDuration());
     }
 
-    // Update numeric telemetry at ~6Hz (easy on DOM + readable numerals)
     if (now - this.lastTelemetryEmit > 170) {
       this.lastTelemetryEmit = now;
       const outFps = this._measureRate(this.outputRenderTimestamps, now);
@@ -619,6 +711,7 @@ export class SmoothFramePlayer {
   dispose() {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this._cancelVideoFrameCallback();
+    this._disposeUniversal();
     if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
     this.flow.dispose();
   }

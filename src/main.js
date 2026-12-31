@@ -1,5 +1,5 @@
-import { SmoothFramePlayer } from './engine/playerEngine.js?v=3';
-import { parseSubtitles, findActiveCue } from './engine/subtitles.js?v=3';
+import { SmoothFramePlayer } from './engine/playerEngine.js?v=4';
+import { parseSubtitles, findActiveCue } from './engine/subtitles.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 
@@ -101,6 +101,12 @@ const els = {
   infoResolution: $('info-resolution'),
   infoFlowGrid: $('info-flow-grid'),
   infoDuration: $('info-duration'),
+  infoEngine: $('info-engine'),
+  infoCodec: $('info-codec'),
+  infoAudioRow: $('info-audio-row'),
+  selectAudioTrack: $('select-audio-track'),
+  stageStatus: $('stage-status'),
+  sectionBackend: $('section-backend'),
 
   backendStatusTag: $('backend-status-tag'),
   backendStaticNote: $('backend-static-note'),
@@ -423,17 +429,18 @@ function handleFiles(fileList) {
   }
 }
 
-function showError({ name, message, hideFfmpeg = false }) {
-  els.errorTitle.textContent = hideFfmpeg ? 'Notice' : 'Could not decode video';
+function showError({ name, message, hideFfmpeg = false, canRemuxVideo = false, title = '' }) {
+  els.errorTitle.textContent = title || (hideFfmpeg ? 'Notice' : 'Could not decode video');
   els.errorMessage.textContent = hideFfmpeg
     ? `${name}: ${message}`
-    : `${name}: ${message} Browsers natively decode MP4 (H.264/AAC), WebM (VP9/AV1), and MOV.`;
+    : `${name}: ${message} ${canRemuxVideo ? 'The video stream is already H.264 — remuxing copies it in seconds without re-encoding:' : 'Convert it locally to H.264/AAC MP4:'}`;
 
   if (hideFfmpeg) {
     els.errorFfmpegRow.hidden = true;
   } else {
-    const safeOut = name.replace(/\.[^.]+$/, '') + '-h264.mp4';
-    els.errorFfmpegCmd.textContent = `ffmpeg -i "${name}" -c:v libx264 -c:a aac "${safeOut}"`;
+    const safeOut = name.replace(/\.[^.]+$/, '') + '-web.mp4';
+    const vFlag = canRemuxVideo ? 'copy' : 'libx264';
+    els.errorFfmpegCmd.textContent = `ffmpeg -i "${name}" -c:v ${vFlag} -c:a aac "${safeOut}"`;
     els.errorFfmpegRow.hidden = false;
     els.btnErrorTranscode.hidden = !(backendCaps.backend && backendCaps.ffmpeg && activeLocalFile);
   }
@@ -463,6 +470,11 @@ function updateBackendButtons() {
 }
 
 async function detectBackend() {
+  // Never probe /api/health on static public hosts like github.io or file://
+  const host = window.location.hostname;
+  if (host !== 'localhost' && host !== '127.0.0.1' && host !== '[::1]') {
+    return;
+  }
   try {
     const res = await fetch('/api/health', { cache: 'no-store' });
     if (!res.ok) return;
@@ -472,6 +484,7 @@ async function detectBackend() {
       ffmpeg: Boolean(data.ffmpeg),
       rife: Boolean(data.rife)
     };
+    els.sectionBackend.hidden = false;
     if (backendCaps.backend) {
       els.backendStatusTag.textContent = 'Connected';
       els.backendStaticNote.hidden = true;
@@ -585,12 +598,32 @@ function pollJob(jobId) {
 function init() {
   try {
     player = new SmoothFramePlayer(els.glCanvas, els.video, {
-      onMediaMeta({ name, width, height, duration, sourceType }) {
+      onMediaMeta({ name, width, height, duration, sourceType, engineLabel, codecLabel, audioTracks = [], activeAudioIndex = -1 }) {
         currentDuration = duration || 0;
         els.headerSourceName.textContent = name;
         els.infoResolution.textContent = `${width} × ${height}`;
         els.infoDuration.textContent = formatTime(currentDuration);
         els.timeDuration.textContent = formatTime(currentDuration);
+        if (engineLabel) els.infoEngine.textContent = engineLabel;
+        if (codecLabel) els.infoCodec.textContent = codecLabel;
+
+        // Populate audio track selector when container has multiple tracks
+        els.selectAudioTrack.textContent = '';
+        if (audioTracks.length > 1) {
+          for (const tr of audioTracks) {
+            const opt = document.createElement('option');
+            opt.value = String(tr.index);
+            const lang = (tr.language && tr.language !== 'und') ? tr.language.toUpperCase() : `Track ${tr.index + 1}`;
+            opt.textContent = `${lang} · ${tr.codec.toUpperCase()}${tr.canDecode ? '' : ' (n/a)'}`;
+            opt.disabled = !tr.canDecode;
+            opt.selected = tr.index === activeAudioIndex;
+            els.selectAudioTrack.appendChild(opt);
+          }
+          els.infoAudioRow.hidden = false;
+        } else {
+          els.infoAudioRow.hidden = true;
+        }
+
         const grid = player.getFlowDimensions();
         els.infoFlowGrid.textContent = `${grid.width} × ${grid.height}`;
         els.sectionDemoControls.hidden = sourceType !== 'demo';
@@ -598,6 +631,17 @@ function init() {
         els.btnDemoReel.classList.toggle('is-active', sourceType === 'demo');
         updateLabels();
         updateSplitHandlePosition();
+      },
+      onStatus(text) {
+        if (!text) {
+          els.stageStatus.hidden = true;
+        } else {
+          els.stageStatus.textContent = text;
+          els.stageStatus.hidden = false;
+        }
+      },
+      onNotice(message) {
+        showError({ name: player.mediaName || 'Video', message, hideFfmpeg: true, title: 'Audio notice' });
       },
       onFlowGridChange(grid) {
         els.infoFlowGrid.textContent = `${grid.width} × ${grid.height}`;
@@ -614,6 +658,7 @@ function init() {
         if (sourceType === 'demo') {
           activeLocalFile = null;
           queueIndex = -1;
+          els.infoAudioRow.hidden = true;
           renderQueue();
           updateBackendButtons();
         }
@@ -661,6 +706,10 @@ function init() {
   player.start();
   updateLabels();
   detectBackend();
+
+  els.selectAudioTrack.addEventListener('change', (e) => {
+    player.setAudioTrack(Number(e.target.value));
+  });
 
   // ResizeObserver keeps WebGL drawing buffer sharp and split handle aligned
   const ro = new ResizeObserver(() => {

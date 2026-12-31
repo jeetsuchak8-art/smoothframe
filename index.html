@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./src/styles/index.css?v=3" />
+  <link rel="stylesheet" href="./src/styles/index.css?v=4" />
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -49,7 +49,6 @@
           id="file-input"
           class="visually-hidden"
           multiple
-          accept="video/*,.mp4,.webm,.mov,.m4v,.ogv,.ogg,.mkv,.avi,.srt,.vtt"
         />
         <input
           type="file"
@@ -122,7 +121,7 @@
                 <polygon points="10 9 15 12 10 15 10 9"/>
               </svg>
             </span>
-            <span>Drop any MP4, WebM or MOV here — plays 100% locally</span>
+            <span>Drop any MP4, MKV, WebM, MOV or TS — plays 100% locally</span>
           </button>
 
           <!-- Drag-and-drop full stage overlay -->
@@ -137,6 +136,9 @@
               <p class="drop-overlay-sub">Stays local on your device. Zero uploads.</p>
             </div>
           </div>
+
+          <!-- Transient status pill while opening MKV/AC-3/DTS streams -->
+          <div class="stage-status mono" id="stage-status" role="status" aria-live="polite" hidden>Opening stream…</div>
 
           <!-- Codec / Error notice overlay -->
           <div class="error-banner" id="error-banner" role="alert" hidden>
@@ -484,24 +486,34 @@
               <dt>Engine</dt>
               <dd class="mono" id="info-engine">Hierarchical Flow</dd>
             </div>
+            <div class="info-row" id="info-codec-row">
+              <dt>Codecs</dt>
+              <dd class="mono" id="info-codec">Procedural Canvas</dd>
+            </div>
+            <div class="info-row" id="info-audio-row" hidden>
+              <dt>Audio Track</dt>
+              <dd>
+                <select id="select-audio-track" class="info-select mono" aria-label="Audio track"></select>
+              </dd>
+            </div>
           </dl>
 
           <details class="compat-details">
-            <summary>MKV / HEVC &amp; AI RIFE notes</summary>
+            <summary>Supported formats &amp; codec notes</summary>
             <p>
-              MP4 (H.264), WebM (VP9/AV1), and MOV play directly on your GPU with zero uploads.
-              If a file uses an unsupported codec (like AC-3 audio or HEVC in MKV), remux it locally:
+              Plays <strong>MP4, WebM, MOV, MKV, TS/M2TS</strong> directly in the browser with zero uploads.
+              MKV containers use streaming WebCodecs + built-in <strong>AC-3 / E-AC-3 / DTS</strong> WASM audio decoders
+              so large 1–4 GB movies open without loading into RAM.
             </p>
-            <code class="mono block-code">ffmpeg -i video.mkv -c:v libx264 -c:a aac video.mp4</code>
             <p class="compat-sub">
-              This app runs real-time classical optical flow in WebGL2 (similar to SVP).
-              For offline Flowframes-quality AI (RIFE), pair it with a local Python + FFmpeg backend.
+              For rare codecs browsers cannot hardware-decode (e.g. Xvid/DivX AVI or 10-bit HEVC on unsupported GPUs), remuxing H.264 takes seconds with:
             </p>
+            <code class="mono block-code">ffmpeg -i movie.mkv -c:v copy -c:a aac movie.mp4</code>
           </details>
         </div>
 
-        <!-- Companion Backend (FFmpeg / RIFE AI) -->
-        <div class="inspector-section" id="section-backend">
+        <!-- Companion Backend (only shown when connected on localhost/127.0.0.1) -->
+        <div class="inspector-section" id="section-backend" hidden>
           <div class="section-header">
             <h2 class="section-title">Companion Backend</h2>
             <span class="section-tag mono" id="backend-status-tag">Browser</span>
@@ -509,7 +521,7 @@
 
           <div id="backend-static-note">
             <p class="control-hint" style="margin-top:0">
-              Start the local Python companion for MKV/HEVC/AVI remuxing and Flowframes-style RIFE 60 fps export:
+              Start the local Python companion for FFmpeg remuxing and offline RIFE 60 fps export:
             </p>
             <code class="mono block-code" style="margin-top:6px">python3 backend/server.py</code>
           </div>
@@ -559,6 +571,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=3"></script>
+  <script type="module" src="./src/main.js?v=4"></script>
 </body>
 </html>

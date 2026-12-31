@@ -4,8 +4,8 @@ Play local videos in smooth **60 fps / 120 fps** right in your browser with zero
 
 SmoothFrame gives you **two modes** in one lightweight package:
 
-1. **Instant Browser Mode (Real-Time, SVP-style):** Zero installs. Uses custom **WebGL2 hierarchical optical flow shaders** to interpolate browser-playable videos (`MP4`, `WebM`, `MOV`) live on your GPU at 60–120+ fps.
-2. **Optional Companion Backend (Any Format + Flowframes-style AI):** Zero-pip-dependency Python server (`backend/server.py`) that adds **FFmpeg** remuxing/transcoding (`MKV`, `AVI`, `HEVC`, `ProRes`, `AC-3`, `DTS`) and offline **RIFE (`rife-ncnn-vulkan`)** AI 60/120 fps export (with FFmpeg `minterpolate` optical-flow fallback).
+1. **Instant Browser Mode (Real-Time, SVP-style):** Zero installs. Uses custom **WebGL2 hierarchical optical flow shaders** to interpolate videos live on your GPU at 60–120+ fps — supporting **MP4, WebM, MOV, MKV, TS/M2TS** with built-in **Mediabunny + WebCodecs** streaming (reads multi-GB movies lazily without loading them into RAM) and on-demand **AC-3 / E-AC-3 / DTS** WASM audio decoders.
+2. **Optional Companion Backend (FFmpeg + Flowframes-style AI):** Zero-pip-dependency Python server (`backend/server.py`) that adds **FFmpeg** remuxing/transcoding (for rare codecs like Xvid/DivX AVI or TrueHD) and offline **RIFE (`rife-ncnn-vulkan`)** AI 60/120 fps export (with FFmpeg `minterpolate` optical-flow fallback).
 
 ---
 
