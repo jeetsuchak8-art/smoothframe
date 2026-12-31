@@ -4,8 +4,6 @@ import UniformTypeIdentifiers
 struct ContentView: View {
     @EnvironmentObject private var player: PlayerController
     @State private var showControls = true
-    @State private var showFilePicker = false
-    @State private var showSubtitlePicker = false
     @State private var showInspector = false
     @State private var showQueue = false
     @State private var scrubValue: Double = 0
@@ -70,44 +68,6 @@ struct ContentView: View {
                 .allowsHitTesting(false)
             }
 
-            // Loading Spinner
-            if player.isLoadingFile {
-                ProgressView("Opening stream…")
-                    .tint(accent)
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 12)
-                    .background(.ultraThinMaterial)
-                    .clipShape(Capsule())
-            }
-
-            // Error Banner
-            if let err = player.errorMessage {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundColor(Color(red: 0.886, green: 0.427, blue: 0.361))
-                        Text(err)
-                            .font(.caption)
-                            .foregroundColor(.white)
-                            .lineLimit(3)
-                        Spacer()
-                        Button {
-                            player.errorMessage = nil
-                        } label: {
-                            Image(systemName: "xmark")
-                                .foregroundColor(.white.opacity(0.7))
-                        }
-                    }
-                    .padding(12)
-                    .background(Color(red: 0.14, green: 0.06, blue: 0.06).opacity(0.95))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, showControls ? 138 : 30)
-                }
-            }
-
             // Overlay HUD (Top + Bottom Transport)
             if showControls {
                 VStack(spacing: 0) {
@@ -117,31 +77,55 @@ struct ContentView: View {
                 }
                 .transition(.opacity)
             }
+
+            // Loading Spinner
+            if player.isLoadingFile {
+                ProgressView(player.loadingMessage)
+                    .tint(accent)
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(.ultraThinMaterial)
+                    .clipShape(Capsule())
+                    .zIndex(90)
+            }
+
+            // Error Banner (always above controls)
+            if let err = player.errorMessage {
+                VStack {
+                    Spacer()
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(Color(red: 0.886, green: 0.427, blue: 0.361))
+                        Text(err)
+                            .font(.caption)
+                            .foregroundColor(.white)
+                            .lineLimit(6)
+                            .textSelection(.enabled)
+                        Spacer(minLength: 4)
+                        Button {
+                            player.errorMessage = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .foregroundColor(.white.opacity(0.7))
+                                .padding(4)
+                        }
+                    }
+                    .padding(12)
+                    .background(Color(red: 0.14, green: 0.06, blue: 0.06).opacity(0.95))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, showControls ? 138 : 30)
+                }
+                .zIndex(100)
+            }
         }
         .preferredColorScheme(.dark)
-        .fileImporter(
-            isPresented: $showFilePicker,
-            allowedContentTypes: [.item],
-            allowsMultipleSelection: true
-        ) { result in
-            if case .success(let urls) = result {
-                player.handleIncomingURLs(urls)
-            }
-        }
-        .fileImporter(
-            isPresented: $showSubtitlePicker,
-            allowedContentTypes: [.plainText, .item],
-            allowsMultipleSelection: false
-        ) { result in
-            if case .success(let urls) = result, let first = urls.first {
-                player.loadSubtitle(url: first)
-            }
-        }
         .sheet(isPresented: $showInspector) {
             InspectorSheet(accent: accent, bg: bg, surface: surface, onPickSub: {
                 showInspector = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    showSubtitlePicker = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    openSubtitlePicker()
                 }
             })
             .environmentObject(player)
@@ -149,12 +133,34 @@ struct ContentView: View {
         .sheet(isPresented: $showQueue) {
             QueueSheet(accent: accent, bg: bg, onAdd: {
                 showQueue = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    showFilePicker = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    openVideoPicker()
                 }
             })
             .environmentObject(player)
         }
+    }
+
+    private func openVideoPicker() {
+        DocumentPickerPresenter.present(
+            contentTypes: [.item, .data, .movie, .video, .audiovisualContent],
+            allowsMultipleSelection: true,
+            onPick: { urls in
+                player.handleIncomingURLs(urls)
+            }
+        )
+    }
+
+    private func openSubtitlePicker() {
+        DocumentPickerPresenter.present(
+            contentTypes: [.plainText, .item],
+            allowsMultipleSelection: false,
+            onPick: { urls in
+                if let first = urls.first {
+                    player.loadSubtitle(url: first)
+                }
+            }
+        )
     }
 
     private func labelBadge(_ text: String, isAccent: Bool) -> some View {
@@ -189,7 +195,7 @@ struct ContentView: View {
             Spacer()
 
             Button {
-                showFilePicker = true
+                openVideoPicker()
             } label: {
                 Label("Open", systemImage: "folder.badge.plus")
                     .font(.system(size: 12.5, weight: .semibold))

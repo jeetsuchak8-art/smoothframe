@@ -74,22 +74,108 @@ final class FFmpegDecoder {
 
     private var urlRef: URL?
     private var securityScoped = false
+    private var tempCopyURL: URL?
 
-    func open(url: URL) throws -> MediaMetadata {
+    private static func ffmpegErrorString(_ code: Int32) -> String {
+        var buf = [CChar](repeating: 0, count: 256)
+        av_strerror(code, &buf, buf.count)
+        return String(cString: buf)
+    }
+
+    private static func openLocalInput(path: String) -> (UnsafeMutablePointer<AVFormatContext>?, Int32) {
+        var localCtx: UnsafeMutablePointer<AVFormatContext>?
+        let prefixed = path.hasPrefix("file:") ? path : ("file:" + path)
+        let ret = prefixed.withCString { cPath in
+            avformat_open_input(&localCtx, cPath, nil, nil)
+        }
+        return (localCtx, ret)
+    }
+
+    func open(
+        url: URL,
+        manageSecurityScope: Bool = true,
+        onStatus: ((String) -> Void)? = nil
+    ) throws -> MediaMetadata {
         close()
         isClosed = false
         urlRef = url
-        securityScoped = url.startAccessingSecurityScopedResource()
+        if manageSecurityScope {
+            securityScoped = url.startAccessingSecurityScopedResource()
+        } else {
+            securityScoped = false
+        }
+
+        onStatus?("Opening \(url.lastPathComponent)…")
 
         var ctx: UnsafeMutablePointer<AVFormatContext>?
-        let openRet = url.path.withCString { cPath in
-            avformat_open_input(&ctx, cPath, nil, nil)
+        var openRet: Int32 = -1
+
+        // Fast path: open directly in place with zero copy
+        if FileManager.default.isReadableFile(atPath: url.path) {
+            let direct = FFmpegDecoder.openLocalInput(path: url.path)
+            ctx = direct.0
+            openRet = direct.1
         }
-        guard openRet >= 0, let fmt = ctx else {
+
+        // Coordinated path: materializes iCloud Drive / File Provider items and retries
+        if ctx == nil || openRet < 0 {
+            onStatus?("Accessing file from Files…")
+            var coordError: NSError?
+            var copyError: Error?
+            var copiedDest: URL?
+            let coordinator = NSFileCoordinator(filePresenter: nil)
+
+            coordinator.coordinate(readingItemAt: url, options: [], error: &coordError) { readableURL in
+                let coordinated = FFmpegDecoder.openLocalInput(path: readableURL.path)
+                if coordinated.1 >= 0, let opened = coordinated.0 {
+                    ctx = opened
+                    openRet = coordinated.1
+                    return
+                }
+                openRet = coordinated.1
+
+                // Final fallback: copy into app cache while coordinated so FFmpeg reads a local container path
+                onStatus?("Importing \(readableURL.lastPathComponent)…")
+                do {
+                    let fm = FileManager.default
+                    let cacheDir = fm.urls(for: .cachesDirectory, in: .userDomainMask).first!
+                        .appendingPathComponent("SmoothFrameMedia", isDirectory: true)
+                    try? fm.removeItem(at: cacheDir)
+                    try fm.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+                    let safeName = readableURL.lastPathComponent.isEmpty ? "video.mkv" : readableURL.lastPathComponent
+                    let dest = cacheDir.appendingPathComponent(safeName)
+                    try fm.copyItem(at: readableURL, to: dest)
+                    copiedDest = dest
+                } catch {
+                    copyError = error
+                }
+            }
+
+            if ctx == nil, let dest = copiedDest {
+                self.tempCopyURL = dest
+                let localCopy = FFmpegDecoder.openLocalInput(path: dest.path)
+                ctx = localCopy.0
+                openRet = localCopy.1
+            }
+
+            if ctx == nil || openRet < 0 {
+                let ffMsg = FFmpegDecoder.ffmpegErrorString(openRet)
+                var details: [String] = ["Could not open \(url.lastPathComponent): \(ffMsg) (\(openRet))."]
+                if let ce = coordError { details.append("Files: \(ce.localizedDescription)") }
+                if let cp = copyError { details.append("Copy: \(cp.localizedDescription)") }
+                throw NSError(
+                    domain: "SmoothFrameFFmpeg",
+                    code: Int(openRet),
+                    userInfo: [NSLocalizedDescriptionKey: details.joined(separator: " ")]
+                )
+            }
+        }
+
+        guard let fmt = ctx else {
             throw NSError(
                 domain: "SmoothFrameFFmpeg",
                 code: Int(openRet),
-                userInfo: [NSLocalizedDescriptionKey: "Could not open file (FFmpeg error \(openRet))."]
+                userInfo: [NSLocalizedDescriptionKey: "Could not open \(url.lastPathComponent) (FFmpeg error \(openRet))."]
             )
         }
         self.fmtCtx = fmt
@@ -99,7 +185,7 @@ final class FFmpegDecoder {
             throw NSError(
                 domain: "SmoothFrameFFmpeg",
                 code: Int(infoRet),
-                userInfo: [NSLocalizedDescriptionKey: "Could not read stream info (FFmpeg error \(infoRet))."]
+                userInfo: [NSLocalizedDescriptionKey: "Could not read stream info: \(FFmpegDecoder.ffmpegErrorString(infoRet)) (\(infoRet))."]
             )
         }
 
@@ -535,6 +621,10 @@ final class FFmpegDecoder {
         if securityScoped, let url = urlRef {
             url.stopAccessingSecurityScopedResource()
             securityScoped = false
+        }
+        if let temp = tempCopyURL {
+            try? FileManager.default.removeItem(at: temp)
+            tempCopyURL = nil
         }
         urlRef = nil
         audioStreamIdx = -1

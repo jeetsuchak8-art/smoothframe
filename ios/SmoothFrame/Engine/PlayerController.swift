@@ -30,6 +30,8 @@ final class PlayerController: ObservableObject {
     @Published var sourceFpsNominal: Double = 24.0
     @Published var errorMessage: String?
     @Published var isLoadingFile: Bool = false
+    @Published var loadingMessage: String = "Opening stream…"
+    private var scopedURLs: [URL: Bool] = [:]
 
     // Controls
     @Published var mode: InterpolationMode = .flow {
@@ -245,6 +247,10 @@ final class PlayerController: ObservableObject {
             if ext == "srt" || ext == "vtt" {
                 loadSubtitle(url: url)
             } else {
+                // Claim security-scoped access synchronously inside the picker / onOpenURL callback
+                if scopedURLs[url] == nil {
+                    scopedURLs[url] = url.startAccessingSecurityScopedResource()
+                }
                 videoURLs.append(url)
             }
         }
@@ -289,7 +295,13 @@ final class PlayerController: ObservableObject {
 
     func removeQueueItem(at offsets: IndexSet) {
         let currentId = (queueIndex >= 0 && queueIndex < queue.count) ? queue[queueIndex].id : nil
+        let removedURLs = offsets.map { queue[$0].url }
         queue.remove(atOffsets: offsets)
+        for url in removedURLs {
+            if !queue.contains(where: { $0.url == url }), scopedURLs.removeValue(forKey: url) == true {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
         if let cid = currentId, let newIdx = queue.firstIndex(where: { $0.id == cid }) {
             queueIndex = newIdx
         } else if !queue.isEmpty {
@@ -310,6 +322,7 @@ final class PlayerController: ObservableObject {
 
     private func openVideo(url: URL) {
         errorMessage = nil
+        loadingMessage = "Opening \(url.lastPathComponent)…"
         isLoadingFile = true
         decoder?.close()
         decoder = nil
@@ -348,7 +361,15 @@ final class PlayerController: ObservableObject {
 
         Task.detached(priority: .userInitiated) {
             do {
-                let meta = try newDecoder.open(url: url)
+                let meta = try newDecoder.open(
+                    url: url,
+                    manageSecurityScope: false,
+                    onStatus: { [weak self] msg in
+                        Task { @MainActor in
+                            self?.loadingMessage = msg
+                        }
+                    }
+                )
                 await MainActor.run {
                     self.isLoadingFile = false
                     self.isDemo = false
