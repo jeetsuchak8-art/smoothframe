@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmoothFrame — Local Real-Time 60fps Video Player</title>
+  <meta
+    name="description"
+    content="Play any local video in smooth 60fps or 120fps directly in your browser using GPU WebGL2 hierarchical optical flow frame interpolation. Zero uploads."
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='5' fill='%23121417'/%3E%3Crect x='3' y='5' width='6' height='14' rx='1.5' stroke='%23e5a93c' stroke-width='1.8' opacity='.45'/%3E%3Crect x='9' y='5' width='6' height='14' rx='1.5' fill='%23e5a93c' fill-opacity='.25' stroke='%23e5a93c' stroke-width='1.6'/%3E%3Crect x='15' y='5' width='6' height='14' rx='1.5' stroke='%23e5a93c' stroke-width='1.8'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./src/styles/index.css?v=3" />
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+    <!-- Top Chrome Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+              <rect x="2.5" y="4.5" width="7" height="15" rx="1.8" stroke="currentColor" stroke-width="1.8" opacity="0.45"/>
+              <rect x="8.5" y="4.5" width="7" height="15" rx="1.8" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="1.5"/>
+              <rect x="14.5" y="4.5" width="7" height="15" rx="1.8" stroke="currentColor" stroke-width="1.8"/>
+            </svg>
+          </span>
+          <h1 class="brand-title">SmoothFrame</h1>
+        </div>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <div class="source-chip" id="source-chip" title="Current media source">
+          <span class="source-name" id="header-source-name">Motion Calibration Reel</span>
+          <span class="source-meta mono" id="header-source-meta">24 → 60 fps</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <input
+          type="file"
+          id="file-input"
+          class="visually-hidden"
+          multiple
+          accept="video/*,.mp4,.webm,.mov,.m4v,.ogv,.ogg,.mkv,.avi,.srt,.vtt"
+        />
+        <input
+          type="file"
+          id="sub-input"
+          class="visually-hidden"
+          accept=".srt,.vtt"
+        />
+        <button type="button" class="btn btn-primary" id="btn-open-file" title="Open a local video file (O)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <span>Open Video</span>
+        </button>
+        <button type="button" class="btn btn-ghost is-active" id="btn-demo-reel" title="Switch to built-in 24fps motion test reel">
+          Demo Reel
+        </button>
+        <button type="button" class="btn btn-icon is-active" id="btn-toggle-inspector" aria-pressed="true" aria-label="Toggle inspector panel" title="Toggle inspector (I)">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2"/>
+            <line x1="15" y1="4" x2="15" y2="20"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Workspace Area -->
+    <main class="workspace">
+      <!-- Video Stage -->
+      <section class="stage-column" id="stage-column" aria-label="Video player stage">
+        <div class="stage-viewport" id="stage-viewport">
+          <canvas id="gl-canvas" aria-label="Interpolated video output canvas"></canvas>
+          <video id="video-element" playsinline preload="auto" crossorigin="anonymous" class="visually-hidden"></video>
+
+          <!-- Subtle live status corner badge (only mode/split context, no pulsing dots) -->
+          <div class="stage-hud-left" id="stage-hud-left" aria-hidden="true">
+            <span class="stage-label mono" id="hud-left-label">Original · 24 fps</span>
+          </div>
+          <div class="stage-hud-right" id="stage-hud-right" aria-hidden="true">
+            <span class="stage-label stage-label-accent mono" id="hud-right-label">Flow · 60 fps</span>
+          </div>
+
+          <!-- Split Comparison Handle -->
+          <div
+            class="split-handle"
+            id="split-handle"
+            role="slider"
+            aria-label="Comparison split position"
+            aria-valuemin="5"
+            aria-valuemax="95"
+            aria-valuenow="50"
+            tabindex="0"
+            hidden
+          >
+            <div class="split-line"></div>
+            <button type="button" class="split-knob" id="split-knob" aria-label="Drag to compare original vs interpolated" tabindex="-1">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 3 12 9 6"/>
+                <polyline points="15 6 21 12 15 18"/>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Quick drop hint inside bottom-right of canvas when on demo -->
+          <button type="button" class="drop-hint" id="drop-hint" title="Click or drop a video file to play it locally">
+            <span class="drop-hint-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="4" width="20" height="16" rx="2"/>
+                <polygon points="10 9 15 12 10 15 10 9"/>
+              </svg>
+            </span>
+            <span>Drop any MP4, WebM or MOV here — plays 100% locally</span>
+          </button>
+
+          <!-- Drag-and-drop full stage overlay -->
+          <div class="drop-overlay" id="drop-overlay" aria-hidden="true">
+            <div class="drop-overlay-inner">
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <p class="drop-overlay-title">Release to play in 60fps</p>
+              <p class="drop-overlay-sub">Stays local on your device. Zero uploads.</p>
+            </div>
+          </div>
+
+          <!-- Codec / Error notice overlay -->
+          <div class="error-banner" id="error-banner" role="alert" hidden>
+            <div class="error-banner-head">
+              <strong id="error-title">Unsupported video codec</strong>
+              <button type="button" class="btn-dismiss" id="btn-dismiss-error" aria-label="Dismiss message">✕</button>
+            </div>
+            <p id="error-message"></p>
+            <div class="code-snippet-row" id="error-ffmpeg-row" hidden>
+              <code class="mono" id="error-ffmpeg-cmd">ffmpeg -i input.mkv -c:v libx264 -c:a aac output.mp4</code>
+              <button type="button" class="btn btn-compact" id="btn-copy-ffmpeg">Copy</button>
+              <button type="button" class="btn btn-primary btn-compact-primary" id="btn-error-transcode" hidden>Convert Now</button>
+            </div>
+          </div>
+
+          <!-- WebGL Unavailable fallback -->
+          <div class="webgl-fallback" id="webgl-fallback" hidden>
+            <h2>WebGL2 is required</h2>
+            <p>Your browser or device does not expose WebGL2 for real-time GPU optical flow shaders. Try Chrome, Edge, Firefox, or Safari with hardware acceleration enabled.</p>
+          </div>
+        </div>
+
+        <!-- Transport & Scrubber Bar -->
+        <div class="transport-bar" id="transport-bar">
+          <!-- Seek Track -->
+          <div class="scrubber-wrap" id="scrubber-wrap">
+            <div class="scrubber-track" id="scrubber-track" role="slider" aria-label="Playback timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+              <div class="scrubber-buffer" id="scrubber-buffer"></div>
+              <div class="scrubber-fill" id="scrubber-fill"></div>
+              <div class="scrubber-thumb" id="scrubber-thumb"></div>
+            </div>
+            <div class="scrubber-tooltip mono" id="scrubber-tooltip" hidden>00:00.00</div>
+          </div>
+
+          <!-- Controls Row -->
+          <div class="transport-row">
+            <div class="transport-group">
+              <button type="button" class="ctrl-btn" id="btn-step-back" aria-label="Step back one source frame" title="Previous frame (←)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="6" y1="5" x2="6" y2="19"/>
+                  <polygon points="18 6 9 12 18 18 18 6"/>
+                </svg>
+              </button>
+
+              <button type="button" class="ctrl-btn ctrl-btn-play" id="btn-play-pause" aria-label="Pause" title="Play / Pause (Space)">
+                <svg id="icon-pause" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                  <rect x="6" y="4" width="4.5" height="16" rx="1"/>
+                  <rect x="13.5" y="4" width="4.5" height="16" rx="1"/>
+                </svg>
+                <svg id="icon-play" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" hidden>
+                  <polygon points="6 4 20 12 6 20 6 4"/>
+                </svg>
+              </button>
+
+              <button type="button" class="ctrl-btn" id="btn-step-fwd" aria-label="Step forward one source frame" title="Next frame (→)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="6 6 15 12 6 18 6 6"/>
+                  <line x1="18" y1="5" x2="18" y2="19"/>
+                </svg>
+              </button>
+
+              <div class="volume-control" id="volume-control">
+                <button type="button" class="ctrl-btn" id="btn-mute" aria-label="Mute" title="Mute / Unmute (M)">
+                  <svg id="icon-vol-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                  </svg>
+                  <svg id="icon-vol-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" hidden>
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                    <line x1="23" y1="9" x2="17" y2="15"/>
+                    <line x1="17" y1="9" x2="23" y2="15"/>
+                  </svg>
+                </button>
+                <input type="range" class="volume-slider" id="volume-slider" min="0" max="1" step="0.02" value="0.85" aria-label="Volume" />
+              </div>
+
+              <div class="timecode mono" id="timecode">
+                <span id="time-current">00:00.00</span>
+                <span class="timecode-sep">/</span>
+                <span id="time-duration">00:13.00</span>
+              </div>
+            </div>
+
+            <div class="transport-group transport-group-right">
+              <div class="segmented segmented-compact" role="group" aria-label="Quick interpolation mode">
+                <button type="button" class="seg-btn" data-mode="original" id="quick-mode-original" title="Native source frame rate">Off</button>
+                <button type="button" class="seg-btn" data-mode="blend" id="quick-mode-blend" title="Simple linear frame blending">Blend</button>
+                <button type="button" class="seg-btn is-active" data-mode="flow" id="quick-mode-flow" title="GPU Optical Flow interpolation">Flow</button>
+                <button type="button" class="seg-btn" data-mode="vectors" id="quick-mode-vectors" title="Motion vector visualization (V)">Vectors</button>
+              </div>
+
+              <label class="select-wrap" title="Target output frame rate">
+                <span class="visually-hidden">Target FPS</span>
+                <select id="select-target-fps" class="ctrl-select mono" aria-label="Target frame rate">
+                  <option value="60" selected>60 fps</option>
+                  <option value="120">120 fps</option>
+                  <option value="display">Display</option>
+                  <option value="source">Source</option>
+                </select>
+              </label>
+
+              <label class="select-wrap" title="Playback speed">
+                <span class="visually-hidden">Playback speed</span>
+                <select id="select-speed" class="ctrl-select mono" aria-label="Playback speed">
+                  <option value="0.25">0.25×</option>
+                  <option value="0.5">0.5×</option>
+                  <option value="1" selected>1.0×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="2">2.0×</option>
+                </select>
+              </label>
+
+              <button type="button" class="ctrl-btn is-active" id="btn-loop" aria-pressed="true" aria-label="Toggle loop" title="Loop current video (L)">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="17 1 21 5 17 9"/>
+                  <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+                  <polyline points="7 23 3 19 7 15"/>
+                  <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+                </svg>
+              </button>
+
+              <button type="button" class="ctrl-btn" id="btn-cc" aria-pressed="false" aria-label="Load or toggle subtitles" title="Subtitles .SRT/.VTT (C)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="5" width="20" height="14" rx="2"/>
+                  <path d="M10 10.5a2 2 0 1 0 0 3"/>
+                  <path d="M17 10.5a2 2 0 1 0 0 3"/>
+                </svg>
+              </button>
+
+              <button type="button" class="ctrl-btn ctrl-btn-badge" id="btn-queue" aria-expanded="false" aria-label="Toggle playlist queue" title="Playlist queue (Q)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="8" y1="6" x2="21" y2="6"/>
+                  <line x1="8" y1="12" x2="21" y2="12"/>
+                  <line x1="8" y1="18" x2="21" y2="18"/>
+                  <circle cx="4" cy="6" r="1" fill="currentColor"/>
+                  <circle cx="4" cy="12" r="1" fill="currentColor"/>
+                  <circle cx="4" cy="18" r="1" fill="currentColor"/>
+                </svg>
+                <span class="badge-count mono" id="queue-count" hidden>0</span>
+              </button>
+
+              <button type="button" class="ctrl-btn" id="btn-split" aria-pressed="false" aria-label="Toggle split screen comparison" title="Split compare Original vs Interpolated (S)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="16" rx="2"/>
+                  <line x1="12" y1="4" x2="12" y2="20"/>
+                  <path d="M8 10l-2 2 2 2"/>
+                  <path d="M16 10l2 2-2 2"/>
+                </svg>
+              </button>
+
+              <button type="button" class="ctrl-btn" id="btn-snapshot" aria-label="Save current frame as PNG" title="Save PNG snapshot">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                  <circle cx="12" cy="13" r="4"/>
+                </svg>
+              </button>
+
+              <button type="button" class="ctrl-btn" id="btn-fullscreen" aria-label="Toggle fullscreen" title="Fullscreen (F)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="15 3 21 3 21 9"/>
+                  <polyline points="9 21 3 21 3 15"/>
+                  <line x1="21" y1="3" x2="14" y2="10"/>
+                  <line x1="3" y1="21" x2="10" y2="14"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Inspector Rail -->
+      <aside class="inspector" id="inspector" aria-label="Interpolation engine inspector">
+        <!-- Live Telemetry Section -->
+        <div class="inspector-section">
+          <div class="section-header">
+            <h2 class="section-title">Live Telemetry</h2>
+            <span class="section-tag mono" id="gpu-backend-tag">WebGL2</span>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-item">
+              <span class="metric-label">Output</span>
+              <span class="metric-value mono accent" id="stat-output-fps">60.0</span>
+              <span class="metric-unit">fps</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Source</span>
+              <span class="metric-value mono" id="stat-source-fps">24.0</span>
+              <span class="metric-unit">fps</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Frame Time</span>
+              <span class="metric-value mono" id="stat-frame-ms">16.7</span>
+              <span class="metric-unit">ms</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Cuts Caught</span>
+              <span class="metric-value mono" id="stat-cuts">0</span>
+              <span class="metric-unit" id="stat-dups-label">0 dups</span>
+            </div>
+          </div>
+
+          <div class="sparkline-box" aria-hidden="true">
+            <div class="sparkline-head">
+              <span>Frame interval</span>
+              <span class="mono" id="stat-flow-ms">flow 0.0 ms</span>
+            </div>
+            <svg viewBox="0 0 260 44" preserveAspectRatio="none" class="sparkline-svg" id="sparkline-svg">
+              <line x1="0" y1="22" x2="260" y2="22" class="sparkline-guide" />
+              <path d="" class="sparkline-area" id="sparkline-area" />
+              <path d="" class="sparkline-line" id="sparkline-line" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- Interpolation Controls -->
+        <div class="inspector-section">
+          <div class="section-header">
+            <h2 class="section-title">Interpolation</h2>
+          </div>
+
+          <div class="control-block">
+            <div class="control-label-row">
+              <span class="control-label">Search Quality</span>
+              <span class="control-val mono" id="val-quality">Balanced</span>
+            </div>
+            <div class="segmented" role="group" aria-label="Optical flow quality preset">
+              <button type="button" class="seg-btn" data-quality="fast" id="btn-q-fast">Fast</button>
+              <button type="button" class="seg-btn is-active" data-quality="balanced" id="btn-q-balanced">Balanced</button>
+              <button type="button" class="seg-btn" data-quality="high" id="btn-q-high">High</button>
+            </div>
+          </div>
+
+          <div class="control-block">
+            <div class="control-label-row">
+              <label for="slider-strength" class="control-label">Motion Strength</label>
+              <span class="control-val mono" id="val-strength">100%</span>
+            </div>
+            <input type="range" class="range-input" id="slider-strength" min="0" max="1" step="0.05" value="1" />
+          </div>
+
+          <div class="control-block">
+            <div class="control-label-row">
+              <label for="slider-masking" class="control-label">Artifact Masking</label>
+              <span class="control-val mono" id="val-masking">0.55</span>
+            </div>
+            <input type="range" class="range-input" id="slider-masking" min="0" max="1" step="0.05" value="0.55" />
+            <p class="control-hint">Falls back gently on occluded edges and fast thin details to reduce haloing.</p>
+          </div>
+
+          <div class="control-block">
+            <div class="control-label-row">
+              <label for="slider-scene-cut" class="control-label">Scene-Cut Threshold</label>
+              <span class="control-val mono" id="val-scene-cut">0.18</span>
+            </div>
+            <input type="range" class="range-input" id="slider-scene-cut" min="0.06" max="0.45" step="0.01" value="0.18" />
+          </div>
+
+          <div class="control-block control-row-inline">
+            <div class="control-text">
+              <label for="toggle-dedup" class="control-label">Deduplicate Frames</label>
+              <span class="control-hint-inline">Best for anime on 2s/3s</span>
+            </div>
+            <button type="button" class="switch is-on" role="switch" aria-checked="true" id="toggle-dedup">
+              <span class="switch-thumb"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Demo Reel Source Controls (shown when Demo Reel is active) -->
+        <div class="inspector-section" id="section-demo-controls">
+          <div class="section-header">
+            <h2 class="section-title">Demo Reel Source</h2>
+          </div>
+
+          <div class="control-block">
+            <div class="control-label-row">
+              <span class="control-label">Simulated Native FPS</span>
+              <span class="control-val mono" id="val-demo-fps">24 fps</span>
+            </div>
+            <div class="segmented" role="group" aria-label="Demo reel source FPS">
+              <button type="button" class="seg-btn" data-demo-fps="12" id="btn-demo-12">12</button>
+              <button type="button" class="seg-btn" data-demo-fps="15" id="btn-demo-15">15</button>
+              <button type="button" class="seg-btn is-active" data-demo-fps="24" id="btn-demo-24">24</button>
+              <button type="button" class="seg-btn" data-demo-fps="30" id="btn-demo-30">30</button>
+            </div>
+          </div>
+
+          <div class="control-block">
+            <div class="control-label-row">
+              <span class="control-label">Scene Jump</span>
+            </div>
+            <div class="segmented" role="group" aria-label="Demo scene selector">
+              <button type="button" class="seg-btn is-active" data-demo-scene="auto" id="btn-scene-auto">Auto</button>
+              <button type="button" class="seg-btn" data-demo-scene="pan" id="btn-scene-pan">Horizon</button>
+              <button type="button" class="seg-btn" data-demo-scene="pendulum" id="btn-scene-pendulum">Pendulum</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Media Info -->
+        <div class="inspector-section">
+          <div class="section-header">
+            <h2 class="section-title">Source Details</h2>
+          </div>
+          <dl class="info-list">
+            <div class="info-row">
+              <dt>Resolution</dt>
+              <dd class="mono" id="info-resolution">1280 × 720</dd>
+            </div>
+            <div class="info-row">
+              <dt>Flow Grid</dt>
+              <dd class="mono" id="info-flow-grid">160 × 90</dd>
+            </div>
+            <div class="info-row">
+              <dt>Duration</dt>
+              <dd class="mono" id="info-duration">00:13.00</dd>
+            </div>
+            <div class="info-row">
+              <dt>Engine</dt>
+              <dd class="mono" id="info-engine">Hierarchical Flow</dd>
+            </div>
+          </dl>
+
+          <details class="compat-details">
+            <summary>MKV / HEVC &amp; AI RIFE notes</summary>
+            <p>
+              MP4 (H.264), WebM (VP9/AV1), and MOV play directly on your GPU with zero uploads.
+              If a file uses an unsupported codec (like AC-3 audio or HEVC in MKV), remux it locally:
+            </p>
+            <code class="mono block-code">ffmpeg -i video.mkv -c:v libx264 -c:a aac video.mp4</code>
+            <p class="compat-sub">
+              This app runs real-time classical optical flow in WebGL2 (similar to SVP).
+              For offline Flowframes-quality AI (RIFE), pair it with a local Python + FFmpeg backend.
+            </p>
+          </details>
+        </div>
+
+        <!-- Companion Backend (FFmpeg / RIFE AI) -->
+        <div class="inspector-section" id="section-backend">
+          <div class="section-header">
+            <h2 class="section-title">Companion Backend</h2>
+            <span class="section-tag mono" id="backend-status-tag">Browser</span>
+          </div>
+
+          <div id="backend-static-note">
+            <p class="control-hint" style="margin-top:0">
+              Start the local Python companion for MKV/HEVC/AVI remuxing and Flowframes-style RIFE 60 fps export:
+            </p>
+            <code class="mono block-code" style="margin-top:6px">python3 backend/server.py</code>
+          </div>
+
+          <div id="backend-active-panel" hidden>
+            <div class="backend-caps">
+              <span class="cap-item mono" id="cap-ffmpeg">FFmpeg: —</span>
+              <span class="cap-item mono" id="cap-rife">RIFE AI: —</span>
+            </div>
+            <div class="backend-actions">
+              <button type="button" class="btn btn-ghost btn-backend" id="btn-backend-transcode" disabled>Convert to MP4</button>
+              <button type="button" class="btn btn-primary btn-backend" id="btn-backend-interpolate" disabled>Export 60 fps</button>
+            </div>
+            <p class="control-hint" id="backend-action-hint">Open a local video file to enable transcoding or AI export.</p>
+
+            <div class="job-progress-box" id="job-progress-box" hidden>
+              <div class="job-progress-head">
+                <span id="job-stage-text">Working…</span>
+                <span class="mono" id="job-percent-text">0%</span>
+              </div>
+              <div class="job-bar-track">
+                <div class="job-bar-fill" id="job-bar-fill"></div>
+              </div>
+              <div class="job-done-actions" id="job-done-actions" hidden>
+                <button type="button" class="btn btn-primary btn-compact-primary" id="btn-job-play">Play in 60 fps</button>
+                <a class="btn btn-compact" id="link-job-download" download>Save MP4</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Compact Keyboard Shortcuts -->
+        <div class="inspector-section inspector-footer">
+          <div class="shortcuts-grid">
+            <span><kbd>Space</kbd> Play</span>
+            <span><kbd>S</kbd> Split</span>
+            <span><kbd>V</kbd> Vectors</span>
+            <span><kbd>←</kbd><kbd>→</kbd> Frame</span>
+            <span><kbd>L</kbd> Loop</span>
+            <span><kbd>C</kbd> Subs</span>
+            <span><kbd>Q</kbd> Queue</span>
+            <span><kbd>O</kbd> Open</span>
+            <span><kbd>F</kbd> Full</span>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="./src/main.js?v=3"></script>
+</body>
+</html>

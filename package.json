@@ -1,0 +1,14 @@
+{
+  "name": "smoothframe-player",
+  "version": "1.0.0",
+  "description": "Local browser-based real-time 60fps video player with GPU optical flow frame interpolation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
