@@ -31,7 +31,16 @@ final class PlayerController: ObservableObject {
     @Published var errorMessage: String?
     @Published var isLoadingFile: Bool = false
     @Published var loadingMessage: String = "Opening stream…"
+    @Published var statusToast: String?
+    @Published var savedDocuments: [QueueEntry] = []
     private var scopedURLs: [URL: Bool] = [:]
+    private var toastClearTask: Task<Void, Never>?
+
+    let appVersion: String = {
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.2"
+        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "3"
+        return "v\(v) (b\(b))"
+    }()
 
     // Controls
     @Published var mode: InterpolationMode = .flow {
@@ -240,7 +249,59 @@ final class PlayerController: ObservableObject {
         setPlaying(true)
     }
 
+    func recordStatus(_ message: String, autoClear: Bool = false) {
+        statusToast = message
+        toastClearTask?.cancel()
+        if autoClear {
+            toastClearTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                if !Task.isCancelled && self.statusToast == message {
+                    self.statusToast = nil
+                }
+            }
+        }
+    }
+
+    func refreshSavedDocuments() {
+        let fm = FileManager.default
+        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            savedDocuments = []
+            return
+        }
+        let exts: Set<String> = ["mkv", "mp4", "m4v", "mov", "avi", "webm", "ts", "m2ts", "wmv", "flv", "mpg", "mpeg", "ogv", "3gp"]
+        var found: [QueueEntry] = []
+
+        let dirs = [docs, docs.appendingPathComponent("Inbox", isDirectory: true)]
+        for dir in dirs {
+            guard let items = try? fm.contentsOfDirectory(
+                at: dir,
+                includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+            for item in items {
+                let isFile = (try? item.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) ?? false
+                guard isFile, exts.contains(item.pathExtension.lowercased()) else { continue }
+                found.append(QueueEntry(url: item, name: item.lastPathComponent))
+            }
+        }
+        savedDocuments = found.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    func openLocalFile(_ url: URL) {
+        errorMessage = nil
+        if let existing = queue.firstIndex(where: { $0.url == url }) {
+            playQueueItem(index: existing)
+        } else {
+            queue.append(QueueEntry(url: url, name: url.lastPathComponent))
+            playQueueItem(index: queue.count - 1)
+        }
+    }
+
     func handleIncomingURLs(_ urls: [URL]) {
+        guard !urls.isEmpty else {
+            recordStatus("No files received from picker or Share Sheet.")
+            return
+        }
         var videoURLs: [URL] = []
         for url in urls {
             let ext = url.pathExtension.lowercased()
@@ -255,6 +316,10 @@ final class PlayerController: ObservableObject {
             }
         }
         guard !videoURLs.isEmpty else { return }
+        let firstURL = videoURLs[0]
+        let scope = scopedURLs[firstURL] ?? false
+        let readable = FileManager.default.isReadableFile(atPath: firstURL.path)
+        recordStatus("Opening \(firstURL.lastPathComponent) (scope=\(scope), read=\(readable))")
         let startIdx = queue.count
         for url in videoURLs {
             queue.append(QueueEntry(url: url, name: url.lastPathComponent))
@@ -275,6 +340,7 @@ final class PlayerController: ObservableObject {
                 subtitleFileName = url.lastPathComponent
                 subtitlesEnabled = true
                 updateActiveSubtitle()
+                recordStatus("Loaded \(parsed.count) subtitle cues", autoClear: true)
             }
         } catch {
             errorMessage = "Could not read subtitle file: \(error.localizedDescription)"
@@ -388,11 +454,13 @@ final class PlayerController: ObservableObject {
                     self.audioEngine.prepareForPlayback(startTime: 0)
                     newDecoder.setPlaying(true)
                     self.setPlaying(true)
+                    self.recordStatus("Playing \(meta.width)×\(meta.height) \(meta.videoCodec)", autoClear: true)
                 }
             } catch {
                 await MainActor.run {
                     self.isLoadingFile = false
                     self.errorMessage = error.localizedDescription
+                    self.recordStatus("Failed: \(title)")
                     newDecoder.close()
                     self.decoder = nil
                 }

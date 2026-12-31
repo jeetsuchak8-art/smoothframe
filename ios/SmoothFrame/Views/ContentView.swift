@@ -78,6 +78,38 @@ struct ContentView: View {
                 .transition(.opacity)
             }
 
+            // Diagnostic Status Toast (picker & open feedback)
+            if let toast = player.statusToast {
+                VStack {
+                    HStack(spacing: 8) {
+                        Image(systemName: "info.circle.fill")
+                            .font(.caption)
+                            .foregroundColor(accent)
+                        Text(toast)
+                            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                            .foregroundColor(.white)
+                            .lineLimit(2)
+                        Button {
+                            player.statusToast = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.caption2)
+                                .foregroundColor(.white.opacity(0.65))
+                                .padding(2)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Color.black.opacity(0.84))
+                    .overlay(Capsule().stroke(accent.opacity(0.45), lineWidth: 1))
+                    .clipShape(Capsule())
+                    .padding(.horizontal, 16)
+                    .padding(.top, showControls ? 66 : 16)
+                    Spacer()
+                }
+                .zIndex(95)
+            }
+
             // Loading Spinner
             if player.isLoadingFile {
                 ProgressView(player.loadingMessage)
@@ -134,31 +166,39 @@ struct ContentView: View {
             QueueSheet(accent: accent, bg: bg, onAdd: {
                 showQueue = false
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    openVideoPicker()
+                    openVideoPicker(asCopy: true, multiple: false)
                 }
             })
             .environmentObject(player)
         }
     }
 
-    private func openVideoPicker() {
+    private func openVideoPicker(asCopy: Bool, multiple: Bool) {
         DocumentPickerPresenter.present(
-            contentTypes: [.item, .data, .movie, .video, .audiovisualContent],
-            allowsMultipleSelection: true,
+            contentTypes: [.item],
+            allowsMultipleSelection: multiple,
+            asCopy: asCopy,
             onPick: { urls in
                 player.handleIncomingURLs(urls)
+            },
+            onEvent: { event in
+                player.recordStatus(event, autoClear: event == "Picker cancelled" || event == "Picker dismissed")
             }
         )
     }
 
     private func openSubtitlePicker() {
         DocumentPickerPresenter.present(
-            contentTypes: [.plainText, .item],
+            contentTypes: [.item],
             allowsMultipleSelection: false,
+            asCopy: true,
             onPick: { urls in
                 if let first = urls.first {
                     player.loadSubtitle(url: first)
                 }
+            },
+            onEvent: { event in
+                player.recordStatus(event, autoClear: event == "Picker cancelled" || event == "Picker dismissed")
             }
         )
     }
@@ -189,13 +229,45 @@ struct ContentView: View {
                     Text("\(String(format: "%.0f", player.telemetry.outputFps)) live")
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundColor(.white.opacity(0.65))
+                    Text("·")
+                        .foregroundColor(.white.opacity(0.35))
+                    Text(player.appVersion)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundColor(.white.opacity(0.5))
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
             }
 
             Spacer()
 
-            Button {
-                openVideoPicker()
+            Menu {
+                Button {
+                    openVideoPicker(asCopy: true, multiple: false)
+                } label: {
+                    Label("Import Copy (Recommended)", systemImage: "square.and.arrow.down")
+                }
+                Button {
+                    openVideoPicker(asCopy: false, multiple: false)
+                } label: {
+                    Label("Open In-Place (Large Files)", systemImage: "doc")
+                }
+                Button {
+                    openVideoPicker(asCopy: false, multiple: true)
+                } label: {
+                    Label("Add Multiple to Queue", systemImage: "plus.square.on.square")
+                }
+                Divider()
+                Button {
+                    showQueue = true
+                } label: {
+                    Label("SmoothFrame Folder (VLC-style)", systemImage: "folder")
+                }
+                Button {
+                    openSubtitlePicker()
+                } label: {
+                    Label("Load Subtitles (.SRT / .VTT)", systemImage: "captions.bubble")
+                }
             } label: {
                 Label("Open", systemImage: "folder.badge.plus")
                     .font(.system(size: 12.5, weight: .semibold))
@@ -498,6 +570,7 @@ private struct InspectorSheet: View {
 
                 // Source Details
                 Section("Source Details") {
+                    detailRow("App Version", player.appVersion)
                     detailRow("Resolution", "\(player.videoWidth) × \(player.videoHeight)")
                     detailRow("Flow Grid", player.telemetry.flowGrid)
                     detailRow("Video Codec", player.videoCodec)
@@ -550,23 +623,55 @@ private struct QueueSheet: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if player.queue.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "film.stack")
-                            .font(.system(size: 38))
-                            .foregroundColor(accent.opacity(0.8))
-                        Text("No videos in queue")
-                            .font(.headline)
-                        Text("Tap + Add to pick any MKV, MP4, AVI, MOV, WebM, TS, or WMV from Files.")
+            List {
+                Section {
+                    if player.savedDocuments.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("No videos in SmoothFrame folder yet")
+                                .font(.subheadline)
+                                .foregroundColor(.white)
+                            Text("Like VLC: move or copy any MKV, MP4, AVI, MOV, WebM, or TS into Files → On My iPhone → SmoothFrame, then tap Refresh.")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    } else {
+                        ForEach(player.savedDocuments) { item in
+                            Button {
+                                player.openLocalFile(item.url)
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "film")
+                                        .foregroundColor(accent)
+                                    Text(item.name)
+                                        .lineLimit(1)
+                                        .foregroundColor(.white)
+                                    Spacer()
+                                    Image(systemName: "play.circle.fill")
+                                        .foregroundColor(accent)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    HStack {
+                        Text("On My iPhone · SmoothFrame")
+                        Spacer()
+                        Button("Refresh") {
+                            player.refreshSavedDocuments()
+                        }
+                        .font(.caption)
+                        .foregroundColor(accent)
+                    }
+                }
+
+                Section("Playlist Queue") {
+                    if player.queue.isEmpty {
+                        Text("Tap + Import to pick a video from Files.")
                             .font(.caption)
                             .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 32)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List {
+                    } else {
                         ForEach(Array(player.queue.enumerated()), id: \.element.id) { idx, item in
                             Button {
                                 player.playQueueItem(index: idx)
@@ -588,18 +693,21 @@ private struct QueueSheet: View {
                         }
                         .onDelete(perform: player.removeQueueItem)
                     }
-                    .scrollContentBackground(.hidden)
                 }
             }
+            .scrollContentBackground(.hidden)
             .background(bg)
-            .navigationTitle("Playlist Queue")
+            .navigationTitle("Library & Queue")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                player.refreshSavedDocuments()
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("+ Add", action: onAdd).foregroundColor(accent)
+                    Button("+ Import", action: onAdd).foregroundColor(accent)
                 }
             }
         }

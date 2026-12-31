@@ -45,6 +45,14 @@ jobs:
           fi
           xcrun -sdk iphoneos metal --version
 
+      - name: Cache FFmpegBuild Swift package
+        uses: actions/cache@v4
+        with:
+          path: ios/build/SourcePackages
+          key: spm-${{ hashFiles('ios/project.yml') }}
+          restore-keys: |
+            spm-
+
       - name: Generate Xcode project
         working-directory: ios
         run: xcodegen generate

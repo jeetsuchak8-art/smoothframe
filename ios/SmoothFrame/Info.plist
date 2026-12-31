@@ -72,6 +72,7 @@
         <string>org.matroska.mkv</string>
         <string>org.webmproject.webm</string>
         <string>public.mpeg-2-transport-stream</string>
+        <string>public.data</string>
       </array>
     </dict>
     <dict>
